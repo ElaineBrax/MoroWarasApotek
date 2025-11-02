@@ -25,6 +25,7 @@ export default function firstLogin() {
   async function firstLog(data) {
     console.log("Form submitted:", data);
     try {
+      
       let response = await client.post(`/firstLogin`, {
         data: {
           id: localStorage.getItem("id_user"),
