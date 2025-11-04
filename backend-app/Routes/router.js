@@ -7,6 +7,7 @@ const userController = require("../Controller/userController");
 const inventoryController = require("../Controller/inventoryController");
 const menuroleController = require("../Controller/menuroleController");
 
+router.get("/checkToken", userController.checkToken);
 router.post("/login", userController.login);
 router.post("/firstLogin", userController.firstLogin);
 router.post("/registerUser", userController.registerUser);
@@ -16,6 +17,7 @@ router.delete("/deleteUser/:userId", userController.deleteUser);
 router.get("/getApotek", userController.getApotek);
 router.get("/getRoles", userController.getRoles);
 router.get("/getLastId", userController.getLastId);
+router.get("/getUserById", userController.getUserById);
 
 router.get("/getMedicines", inventoryController.getMedicines);
 router.get("/getSatuan", inventoryController.getSatuan);

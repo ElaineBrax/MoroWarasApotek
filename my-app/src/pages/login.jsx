@@ -19,11 +19,11 @@ export default function Login() {
             if(login.status === 200){
                 console.log(login.data);
                 if(!login.data.token){
-                    localStorage.setItem("id_user", login.data.user._id)
+                    localStorage.setItem("userID", login.data.user._id)
                     navigate('/firstLogin');
                 }else{
                     localStorage.setItem('token', login.data.token);
-                    localStorage.setItem('user', JSON.stringify(login.data.user));
+                    localStorage.setItem('userID', login.data.user._id);
                     alert(`Selamat datang, ${login.data.user.name}`);
                     navigate('/');
                 }

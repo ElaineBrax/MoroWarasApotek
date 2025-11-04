@@ -83,7 +83,9 @@ export default function MenuRoleManager() {
       }
 
       const res = await client.put(`/updateMenuAndRole?token=${token}`, {
-        updatedMenus,
+        data:{
+            "updatedMenus" : updatedMenus,
+        }
       });
 
       setMenus(res.data.menus);

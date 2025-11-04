@@ -24,7 +24,7 @@ async function getMenuAndRole(req, res) {
 async function updateMenuRoles(req, res) {
   const { token } = req.query;
   const { updatedMenus } = req.body.data; // array of { menuId, roleIds }
-
+    console.log(updatedMenus);
   jwt.verify(token, JWT_KEY, async (err) => {
     if (err) return res.status(401).json({ msg: "Unauthorized" });
     console.log(updatedMenus);

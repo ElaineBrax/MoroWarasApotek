@@ -34,7 +34,7 @@ async function login(req, res) {
     // Generate JWT token
     let token = "";
     if (user.firstLogin.toString() !== user.lastLogin.toString()) {
-      token = jwt.sign({ username: user.username }, JWT_KEY, { expiresIn: "1h" });
+      token = jwt.sign({ userID: user._id }, JWT_KEY, { expiresIn: "12h" });
     }
 
     if (!token) {
@@ -52,6 +52,14 @@ async function login(req, res) {
     console.error(err);
     return res.status(500).send({ message: "Server error" });
   }
+}
+
+async function checkToken(req,res) {
+  const { token } = req.query;
+  jwt.verify(token, JWT_KEY, async (err) => {
+    if (err) return res.status(401).json({ msg: "Unauthorized" });
+  });
+  return res.status(200).json({ msg: "Authorized" });
 }
 
 
@@ -136,6 +144,31 @@ async function getMenu(req, res) {
   });
 }
 
+async function getUserById(req, res){
+  try {
+    const { token, id } = req.query;
+    if (!token || !id) {
+      return res.status(400).json({ message: "Token and ID are required" });
+    }
+
+    // Verify JWT
+    const decoded = jwt.verify(token, JWT_KEY);
+
+    // Find user by ID, exclude password field
+    const user = await User.findById(id).select("-password");
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    res.status(200).json({ user });
+  } catch (err) {
+    console.error(err);
+    if (err.name === "JsonWebTokenError") {
+      return res.status(401).json({ message: "Invalid token" });
+    }
+    res.status(500).json({ message: "Server error" });
+  }
+};
 
 // 🟢 GET USERS (JWT protected)
 async function getUser(req, res) {
@@ -219,4 +252,6 @@ module.exports = {
   getApotek, // ✅ returns single object
   getRoles,
   deleteUser,
+  checkToken,
+  getUserById,
 };

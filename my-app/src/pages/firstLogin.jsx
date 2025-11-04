@@ -28,7 +28,7 @@ export default function firstLogin() {
       
       let response = await client.post(`/firstLogin`, {
         data: {
-          id: localStorage.getItem("id_user"),
+          id: localStorage.getItem("userID"),
           username: data.username,
           name: data.name,
           email: data.email,
@@ -36,6 +36,20 @@ export default function firstLogin() {
         },
       });
       alert("Update Berhasil!");
+      let login = await client.post(`/login`,{
+        data:{
+          "username": data.username,
+          "password": data.password
+        }
+      });
+      if(login.status === 200){
+        console.log(login.data);
+        localStorage.setItem('token', login.data.token);
+        localStorage.setItem('userID', login.data.user._id);
+        alert(`Selamat datang, ${login.data.user.name}`);
+        navigate('/');
+      return
+      }
       navigate('/login'); // ✅ Correct way to navigate
     } catch (error) {
       console.error(error);
