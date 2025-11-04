@@ -1,45 +1,22 @@
 // controllers/userController.js
 const jwt = require("jsonwebtoken");
-const User = require("../Model/userModel"); // Import the Mongoose model
-const JWT_KEY = process.env.JWT_KEY
-
-
-// Static data for apotek, role, and menu (you can later move these to DB too)
-const apotek = [
-  {
-    id: 1,
-    name: "Apotek Moro Waras",
-    address: "Jl. Raya No. 123, Jakarta",
-    phone: "021-12345678",
-  },
-];
-
-const role = [
-  { id: 1, name: "admin" },
-  { id: 2, name: "apoteker" },
-  { id: 3, name: "dokter" },
-  { id: 4, name: "asisten" },
-];
-
-const menu = [
-  { id: 1, menu: "User Management", role: [1] },
-  { id: 2, menu: "Inventory", role: [1, 2, 4] },
-  { id: 3, menu: "Reports", role: [1, 2, 3] },
-  { id: 4, menu: "Settings", role: [1, 2, 3, 4] },
-];
+const User = require("../Model/userModel");
+const Apotek = require("../Model/apotekModel");
+const Role = require("../Model/roleModel");
+const Menu = require("../Model/menuModel"); // ✅ new import
+const JWT_KEY = process.env.JWT_KEY;
 
 
 // 🟢 LOGIN FUNCTION
 async function login(req, res) {
   try {
     const { username, password } = req.body.data;
-    const user = await User.findOne({ username });
+    const user = await User.findOne({ username }).populate("role apotek");
 
     if (!user) {
       return res.status(401).send({ message: "User tidak ditemukan" });
     }
 
-    // For simplicity: plain-text password check (in production, hash it)
     if (user.password !== password) {
       return res.status(401).send({ message: "Password salah" });
     }
@@ -54,7 +31,7 @@ async function login(req, res) {
 
     await user.save();
 
-    // Generate JWT token (skip if first login)
+    // Generate JWT token
     let token = "";
     if (user.firstLogin.toString() !== user.lastLogin.toString()) {
       token = jwt.sign({ username: user.username }, JWT_KEY, { expiresIn: "1h" });
@@ -87,7 +64,7 @@ async function registerUser(req, res) {
       username,
       name,
       password,
-      email: "", // can update later
+      email: "",
       role,
       apotek,
     });
@@ -134,17 +111,28 @@ async function getLastId(req, res) {
 }
 
 
-// 🟢 GET MENU (JWT protected)
-function getMenu(req, res) {
+// 🟢 GET MENU (Now Dynamic from MongoDB)
+async function getMenu(req, res) {
   const { token, role } = req.query;
-  jwt.verify(token, JWT_KEY, (err) => {
+  jwt.verify(token, JWT_KEY, async (err) => {
     if (err) return res.status(401).json({ msg: "Unauthorized" });
 
-    const menuUser = menu
-      .filter((m) => m.role.includes(parseInt(role)))
-      .map((m) => m.menu);
+    try {
+      // find role document first (role id is in query)
+      const roleDoc = await Role.findById(role);
+      if (!roleDoc) {
+        return res.status(404).json({ msg: "Role tidak ditemukan" });
+      }
 
-    return res.status(200).json({ msg: "Authorized", menuUser });
+      // find all menus that include this role
+      const menuDocs = await Menu.find({ role: { $in: [roleDoc._id] } });
+      const menuUser = menuDocs.map((m) => m.menu);
+
+      return res.status(200).json({ msg: "Authorized", menuUser });
+    } catch (error) {
+      console.error(error);
+      return res.status(500).json({ msg: "Gagal mengambil menu" });
+    }
   });
 }
 
@@ -155,28 +143,48 @@ async function getUser(req, res) {
   jwt.verify(token, JWT_KEY, async (err) => {
     if (err) return res.status(401).json({ msg: "Unauthorized" });
 
-    const users = await User.find({ deletedAt: null });
-    return res.status(200).json({ msg: "Authorized", user: users });
+    try {
+      const users = await User.find({ deletedAt: null }).populate("role apotek");
+      return res.status(200).json({ msg: "Authorized", user: users });
+    } catch (error) {
+      console.error(error);
+      return res.status(500).json({ msg: "Gagal mengambil data user" });
+    }
   });
 }
 
 
-// 🟢 GET APOTEK LIST (JWT protected)
-function getApotek(req, res) {
+// 🟢 GET APOTEK LIST (from MongoDB)
+async function getApotek(req, res) {
   const { token } = req.query;
-  jwt.verify(token, JWT_KEY, (err) => {
+  jwt.verify(token, JWT_KEY, async (err) => {
     if (err) return res.status(401).json({ msg: "Unauthorized" });
-    return res.status(200).json({ msg: "Authorized", apotek });
+
+    try {
+      const apotek = await Apotek.find(); // return single object, not array
+      if (!apotek) return res.status(404).json({ msg: "Apotek tidak ditemukan" });
+      return res.status(200).json({ msg: "Authorized", apotek });
+    } catch (error) {
+      console.error(error);
+      return res.status(500).json({ msg: "Gagal mengambil data apotek" });
+    }
   });
 }
 
 
-// 🟢 GET ROLES (JWT protected)
-function getRoles(req, res) {
+// 🟢 GET ROLES (from MongoDB)
+async function getRoles(req, res) {
   const { token } = req.query;
-  jwt.verify(token, JWT_KEY, (err) => {
+  jwt.verify(token, JWT_KEY, async (err) => {
     if (err) return res.status(401).json({ msg: "Unauthorized" });
-    return res.status(200).json({ msg: "Authorized", role });
+
+    try {
+      const roles = await Role.find();
+      return res.status(200).json({ msg: "Authorized", role: roles });
+    } catch (error) {
+      console.error(error);
+      return res.status(500).json({ msg: "Gagal mengambil data role" });
+    }
   });
 }
 
@@ -206,9 +214,9 @@ module.exports = {
   registerUser,
   firstLogin,
   getLastId,
-  getMenu,
+  getMenu, // ✅ now uses Menu model
   getUser,
-  getApotek,
+  getApotek, // ✅ returns single object
   getRoles,
   deleteUser,
 };

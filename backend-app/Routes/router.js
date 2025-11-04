@@ -5,6 +5,7 @@ const express = require("express");
 const router = express.Router();
 const userController = require("../Controller/userController");
 const inventoryController = require("../Controller/inventoryController");
+const menuroleController = require("../Controller/menuroleController");
 
 router.post("/login", userController.login);
 router.post("/firstLogin", userController.firstLogin);
@@ -18,5 +19,8 @@ router.get("/getLastId", userController.getLastId);
 
 router.get("/getMedicines", inventoryController.getMedicines);
 router.get("/getSatuan", inventoryController.getSatuan);
+
+router.get("/getMenuAndRole", menuroleController.getMenuAndRole);
+router.put("/updateMenuAndRole", menuroleController.updateMenuRoles);
 
 exports.default = router;

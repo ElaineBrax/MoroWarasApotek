@@ -124,7 +124,7 @@ export default function RegisterEmployee() {
           >
             {apoteks.length > 0 ? (
               apoteks.map((a) => (
-                <MenuItem key={a.id} value={a.id}>
+                <MenuItem key={a._id} value={a._id}>
                   {a.name}
                 </MenuItem>
               ))
@@ -144,7 +144,7 @@ export default function RegisterEmployee() {
             onChange={handleChange}
           >
             {roles.map((role) => (
-              <MenuItem key={role.id} value={role.id}>
+              <MenuItem key={role._id} value={role._id}>
                 {role.name}
               </MenuItem>
             ))}

@@ -24,12 +24,12 @@ const userSchema = new mongoose.Schema({
     match: [/^\S+@\S+\.\S+$/, 'Please enter a valid email']
   },
   role: {
-    type: Number,
+    type: String,
     required: [true, 'Role is required'],
     min: 1
   },
   apotek: {
-    type: Number,
+    type: String,
     required: [true, 'Apotek ID is required']
   },
   firstLogin: {

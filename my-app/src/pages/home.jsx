@@ -69,7 +69,7 @@ export default function Home() {
                             textTransform: "none",
                             fontSize: "1rem",
                         }}
-                        onClick={() => navigate(menu.replace(" ", ""))}
+                        onClick={() => navigate(menu.replaceAll(" ", ""))}
                         >
                         {menu}
                         </Button>

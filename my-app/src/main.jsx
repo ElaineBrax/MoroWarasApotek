@@ -7,6 +7,7 @@ import Home from "./pages/home";
 import UserManagement from "./pages/UserManagement";
 import Register from "./pages/register";
 import InventoryManagement from "./pages/Inventory";
+import MenuRoleManager from "./pages/MenuAndRoles";
 
 const router = createBrowserRouter([
   {
@@ -26,12 +27,16 @@ const router = createBrowserRouter([
     element: <UserManagement />,
   },
   {
-    path: "/register",
+    path: "/userManagement/register",
     element: <Register />,
   },
   {
     path: "/Inventory",
     element: <InventoryManagement />
+  },
+  {
+    path: "/MenuAndRoles",
+    element: <MenuRoleManager />
   }
 ]);
 

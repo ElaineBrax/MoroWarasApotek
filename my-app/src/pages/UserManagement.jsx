@@ -33,6 +33,7 @@ export default function UserManagement() {
       const resApotek = await client.get("/getApotek?token=" + localStorage.getItem("token"));
       const resRole = await client.get("/getRoles?token=" + localStorage.getItem("token"));
       console.log(resApotek.data.apotek);
+      console.log(resUser.data.user);
       setUsers(resUser.data.user);
       setApoteks(resApotek.data.apotek);
       setRoles(resRole.data.role);
@@ -42,6 +43,16 @@ export default function UserManagement() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const getApotekName = (apotekId) => {
+    const apotek = apoteks.find((a) => a._id === apotekId || a.id === apotekId);
+    return apotek ? apotek.name : "-";
+  };
+
+  const getRoleName = (roleId) => {
+    const role = roles.find((r) => r._id === roleId || r.id === roleId);
+    return role ? role.name : "-";
   };
 
   useEffect(() => {
@@ -54,7 +65,7 @@ export default function UserManagement() {
 
   // Navigate to register page
   const handleRegister = () => {
-    navigate("/register"); // Adjust path to match your register page
+    navigate("/userManagement/register"); // Adjust path to match your register page
   };
 
   // Edit user
@@ -127,12 +138,16 @@ export default function UserManagement() {
               <TableBody>
                 {users.length > 0 ? (
                   users.map((user) => (
-                    <TableRow key={user.id}>
+                    <TableRow key={user._id}>
                       <TableCell align="center">{user.name}</TableCell>
                       <TableCell align="center">{user.username}</TableCell>
                       <TableCell align="center">{user.email}</TableCell>
-                      <TableCell align="center">{apoteks.find(nama_apotek => nama_apotek.id == user.apotek).name}</TableCell>
-                      <TableCell align="center">{roles.find(nama_roles => nama_roles.id == user.role).name}</TableCell>
+                      <TableCell align="center">
+                        {getApotekName(user.apotek)}
+                      </TableCell>
+                      <TableCell align="center">
+                        {getRoleName(user.role)}
+                      </TableCell>
                       <TableCell align="center">
                         {/* <IconButton
                           color="primary"

@@ -19,7 +19,7 @@ export default function Login() {
             if(login.status === 200){
                 console.log(login.data);
                 if(!login.data.token){
-                    localStorage.setItem("id_user", login.data.user.id)
+                    localStorage.setItem("id_user", login.data.user._id)
                     navigate('/firstLogin');
                 }else{
                     localStorage.setItem('token', login.data.token);
