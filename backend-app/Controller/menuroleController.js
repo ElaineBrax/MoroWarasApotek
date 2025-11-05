@@ -47,4 +47,15 @@ async function updateMenuRoles(req, res) {
   });
 }
 
-module.exports = { getMenuAndRole, updateMenuRoles };
+async function addRole(req, res) {
+  const { name } = req.body;
+  if (!name) return res.status(400).json({ msg: "Role name required" });
+
+  const newRole = new Role({ name });
+    await newRole.save();
+  const roles = await Role.find();
+  const menus = await Menu.find().populate("role");
+  res.json({ roles, menus });
+}
+
+module.exports = { getMenuAndRole, updateMenuRoles, addRole };

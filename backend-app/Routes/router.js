@@ -24,5 +24,6 @@ router.get("/getSatuan", inventoryController.getSatuan);
 
 router.get("/getMenuAndRole", menuroleController.getMenuAndRole);
 router.put("/updateMenuAndRole", menuroleController.updateMenuRoles);
+router.post("/addRole", menuroleController.addRole)
 
 exports.default = router;

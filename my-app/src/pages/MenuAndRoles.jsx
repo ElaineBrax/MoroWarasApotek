@@ -13,6 +13,11 @@ import {
   Button,
   Stack,
   Box,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import client from "../client";
@@ -22,6 +27,8 @@ export default function MenuRoleManager() {
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [changedMenus, setChangedMenus] = useState({});
+  const [openRoleModal, setOpenRoleModal] = useState(false);
+  const [newRoleName, setNewRoleName] = useState("");
   const token = localStorage.getItem("token");
   const navigate = useNavigate();
 
@@ -30,6 +37,7 @@ export default function MenuRoleManager() {
   }, []);
 
   const fetchMenus = async () => {
+    setLoading(true);
     try {
       const res = await client.get(`/getMenuAndRole`, { params: { token } });
       setMenus(res.data.menus);
@@ -61,7 +69,6 @@ export default function MenuRoleManager() {
       })
     );
 
-    // mark menu as changed
     setChangedMenus((prev) => ({
       ...prev,
       [menuId]: true,
@@ -83,9 +90,7 @@ export default function MenuRoleManager() {
       }
 
       const res = await client.put(`/updateMenuAndRole?token=${token}`, {
-        data:{
-            "updatedMenus" : updatedMenus,
-        }
+        data: { updatedMenus },
       });
 
       setMenus(res.data.menus);
@@ -94,6 +99,29 @@ export default function MenuRoleManager() {
     } catch (err) {
       console.error(err);
       alert("Failed to save changes");
+    }
+  };
+
+  // 🧩 Add Role modal logic
+  const handleAddRole = async () => {
+    console.log("Adding role:", newRoleName);
+    if (!newRoleName.trim()) {
+      alert("Please enter a role name");
+      return;
+    }
+    try {
+      await client.post(`/addRole`, {
+         data:{
+            name: newRoleName 
+        }
+    });
+      setNewRoleName("");
+      setOpenRoleModal(false);
+      await fetchMenus(); // auto refresh after adding role
+      alert("✅ Role added successfully!");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to add role");
     }
   };
 
@@ -107,7 +135,7 @@ export default function MenuRoleManager() {
 
   return (
     <Container maxWidth="md" sx={{ mt: 5 }}>
-      {/* 🔹 Header Section with Back and Add Buttons */}
+      {/* 🔹 Header Section */}
       <Box
         sx={{
           display: "flex",
@@ -116,19 +144,20 @@ export default function MenuRoleManager() {
           mb: 3,
         }}
       >
-        {/* Left: Back Button */}
         <Button variant="outlined" color="secondary" onClick={() => navigate(-1)}>
           ← Back
         </Button>
 
-        {/* Center: Title */}
         <Typography variant="h5" align="center" sx={{ flexGrow: 1 }}>
           🔐 Menu Role Management
         </Typography>
 
-        {/* Right: Add Buttons */}
         <Stack direction="row" spacing={1}>
-          <Button variant="contained" color="success">
+          <Button
+            variant="contained"
+            color="success"
+            onClick={() => setOpenRoleModal(true)}
+          >
             + Add Role
           </Button>
         </Stack>
@@ -188,6 +217,29 @@ export default function MenuRoleManager() {
           🔄 Refresh
         </Button>
       </Stack>
+
+      {/* 🔹 Add Role Modal */}
+      <Dialog open={openRoleModal} onClose={() => setOpenRoleModal(false)}>
+        <DialogTitle>Add New Role</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            label="Role Name"
+            type="text"
+            fullWidth
+            variant="outlined"
+            value={newRoleName}
+            onChange={(e) => setNewRoleName(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenRoleModal(false)}>Cancel</Button>
+          <Button variant="contained" color="success" onClick={handleAddRole}>
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 }

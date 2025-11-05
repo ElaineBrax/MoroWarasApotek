@@ -22,26 +22,29 @@ export default function Home() {
     navigate("/login");
   };
 
-  useEffect(() => {
-    const init = async () => {
-        
-      // 🚫 No token or userID? Go to login
-      if (!token || !userID) {
+  const checkToken = async () => {
+    if (!token || !userID) {
         console.warn("No token or user found, redirecting...");
         navigate("/login");
         return;
       }
 
       // ✅ Check token
-      const tokens = await client.get(`/checkToken?token=${token}`);
-      console.log("Token status:", tokens.status);
-      
-
-      if (tokens.status !== 200) {
+      try {
+        const tokens = await client.get(`/checkToken?token=${token}`);
+        console.log("Token status:", tokens.status);
+      } catch (error) {
         localStorage.clear();
         navigate("/login");
         return;
       }
+  }
+
+  useEffect(() => {
+    const init = async () => {
+        
+      // 🚫 No token or userID? Go to login
+      checkToken()
 
       try {
         // ✅ Fetch user data first

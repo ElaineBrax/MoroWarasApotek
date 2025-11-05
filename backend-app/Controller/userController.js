@@ -54,12 +54,19 @@ async function login(req, res) {
   }
 }
 
-async function checkToken(req,res) {
+async function checkToken(req, res) {
   const { token } = req.query;
-  jwt.verify(token, JWT_KEY, async (err) => {
-    if (err) return res.status(401).json({ msg: "Unauthorized" });
+  console.log("Checking token:", token);
+
+  jwt.verify(token, JWT_KEY, async (err, decoded) => {
+    if (err) {
+      console.log("Invalid token");
+      return res.status(401).json({ msg: "Unauthorized" });
+    }
+
+    // If valid
+    return res.status(200).json({ msg: "Authorized" });
   });
-  return res.status(200).json({ msg: "Authorized" });
 }
 
 

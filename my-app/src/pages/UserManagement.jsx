@@ -25,6 +25,8 @@ export default function UserManagement() {
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const userID = localStorage.getItem("userID");
+  const token = localStorage.getItem("token");
 
   // Fetch users from backend
   const fetchUsers = async () => {
@@ -55,7 +57,26 @@ export default function UserManagement() {
     return role ? role.name : "-";
   };
 
+  const checkToken = async () => {
+    if (!token || !userID) {
+        console.warn("No token or user found, redirecting...");
+        navigate("/login");
+        return;
+      }
+
+      // ✅ Check token
+      try {
+        const tokens = await client.get(`/checkToken?token=${token}`);
+        console.log("Token status:", tokens.status);
+      } catch (error) {
+        localStorage.clear();
+        navigate("/login");
+        return;
+      }
+  }
+
   useEffect(() => {
+    checkToken();
     fetchUsers();
   }, []);
 
