@@ -40,7 +40,7 @@ async function login(req, res) {
     if (!token) {
       return res.status(200).send({
         message: "First login, silahkan register terlebih dahulu",
-        user,
+        userID: user._id,
       });
     }
 
@@ -140,8 +140,7 @@ async function getMenu(req, res) {
       }
 
       // find all menus that include this role
-      const menuDocs = await Menu.find({ role: { $in: [roleDoc._id] } });
-      const menuUser = menuDocs.map((m) => m.menu);
+      const menuUser = await Menu.find({ role: { $in: [roleDoc._id] } });
 
       return res.status(200).json({ msg: "Authorized", menuUser });
     } catch (error) {
@@ -153,16 +152,16 @@ async function getMenu(req, res) {
 
 async function getUserById(req, res){
   try {
-    const { token, id } = req.query;
-    if (!token || !id) {
-      return res.status(400).json({ message: "Token and ID are required" });
+    const { token } = req.query;
+    if (!token) {
+      return res.status(400).json({ message: "Token a required" });
     }
 
     // Verify JWT
     const decoded = jwt.verify(token, JWT_KEY);
 
     // Find user by ID, exclude password field
-    const user = await User.findById(id).select("-password");
+    const user = await User.findById(decoded.userID).select("-password");
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -174,6 +173,19 @@ async function getUserById(req, res){
       return res.status(401).json({ message: "Invalid token" });
     }
     res.status(500).json({ message: "Server error" });
+  }
+};
+
+async function getUserRole(req, res){
+  try {
+    const { roleID } = req.query;
+    console.log("Fetching role for ID:", roleID);
+    // Find user by ID, exclude password field
+    const role = await Role.findById(roleID);
+    console.log(role);
+    res.status(200).json({ role });
+  } catch (err) {
+    console.error(err);
   }
 };
 
@@ -261,4 +273,5 @@ module.exports = {
   deleteUser,
   checkToken,
   getUserById,
+  getUserRole,
 };

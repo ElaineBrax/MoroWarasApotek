@@ -4,10 +4,11 @@ import { createBrowserRouter, Router, RouterProvider } from "react-router-dom";
 import Login from "./pages/login";
 import FirstLogin from "./pages/firstLogin";
 import Home from "./pages/home";
-import UserManagement from "./pages/UserManagement";
+import Users from "./pages/Users";
 import Register from "./pages/register";
 import InventoryManagement from "./pages/Inventory";
 import MenuRoleManager from "./pages/MenuAndRoles";
+import Layout from "./pages/layout";
 
 const router = createBrowserRouter([
   {
@@ -20,24 +21,15 @@ const router = createBrowserRouter([
   },
   {
     path: "/",
-    element: <Home />,
+    element: <Layout />,
+    children: [
+      { path: "/", element: <Home /> },
+      { path: "/Users", element: <Users /> },
+      { path: "/userManagement/register", element: <Register /> },
+      { path: "/Inventory", element: <InventoryManagement /> },
+      { path: "/MenuAndRoles", element: <MenuRoleManager /> },
+    ],
   },
-  {
-    path: "/userManagement",
-    element: <UserManagement />,
-  },
-  {
-    path: "/userManagement/register",
-    element: <Register />,
-  },
-  {
-    path: "/Inventory",
-    element: <InventoryManagement />
-  },
-  {
-    path: "/MenuAndRoles",
-    element: <MenuRoleManager />
-  }
 ]);
 
 console.log(router.routes);

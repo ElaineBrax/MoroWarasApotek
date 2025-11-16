@@ -25,7 +25,6 @@ export default function UserManagement() {
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  const userID = localStorage.getItem("userID");
   const token = localStorage.getItem("token");
 
   // Fetch users from backend
@@ -58,7 +57,7 @@ export default function UserManagement() {
   };
 
   const checkToken = async () => {
-    if (!token || !userID) {
+    if (!token) {
         console.warn("No token or user found, redirecting...");
         navigate("/login");
         return;

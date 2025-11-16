@@ -14,6 +14,11 @@ const menuSchema = new mongoose.Schema(
         ref: "Role", // Reference to Role collection
       },
     ],
+    parent: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Menu",
+      default: null,
+    },
   },
   { timestamps: true }
 );

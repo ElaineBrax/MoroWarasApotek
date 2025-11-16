@@ -1,7 +1,6 @@
 const { response } = require("express");
 const express = require("express");
 
-
 const router = express.Router();
 const userController = require("../Controller/userController");
 const inventoryController = require("../Controller/inventoryController");
@@ -18,6 +17,7 @@ router.get("/getApotek", userController.getApotek);
 router.get("/getRoles", userController.getRoles);
 router.get("/getLastId", userController.getLastId);
 router.get("/getUserById", userController.getUserById);
+router.get("/getUserRole", userController.getUserRole);
 
 router.get("/getMedicines", inventoryController.getMedicines);
 router.get("/getSatuan", inventoryController.getSatuan);
