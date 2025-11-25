@@ -74,6 +74,7 @@ export default function Home() {
         flexGrow: 1,
         p: 4,
         display: "flex",
+        height: "100%",
         justifyContent: "center",
         alignItems: "center",
         bgcolor: "background.default",

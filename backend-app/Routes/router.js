@@ -12,6 +12,7 @@ router.post("/firstLogin", userController.firstLogin);
 router.post("/registerUser", userController.registerUser);
 router.get("/getMenu", userController.getMenu);
 router.get("/getUser", userController.getUser);
+router.get("/getUserCount", userController.getUserCount)
 router.delete("/deleteUser/:userId", userController.deleteUser);
 router.get("/getApotek", userController.getApotek);
 router.get("/getRoles", userController.getRoles);

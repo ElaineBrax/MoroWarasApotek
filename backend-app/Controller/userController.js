@@ -79,7 +79,7 @@ async function registerUser(req, res) {
       username,
       name,
       password,
-      email: "",
+      email: null,
       role,
       apotek,
     });
@@ -189,14 +189,56 @@ async function getUserRole(req, res){
   }
 };
 
-// 🟢 GET USERS (JWT protected)
 async function getUser(req, res) {
-  const { token } = req.query;
+  const { start = 0, limit = 10, token, search = "", searchBy = "" } = req.query;
+
   jwt.verify(token, JWT_KEY, async (err) => {
     if (err) return res.status(401).json({ msg: "Unauthorized" });
 
     try {
-      const users = await User.find({ deletedAt: null }).populate("role apotek");
+      // Build filter
+      let filter = { deletedAt: null };
+
+      if (search && searchBy) {
+        switch (searchBy) {
+          case "name":
+            filter.name = { $regex: search, $options: "i" };
+            break;
+
+          case "email":
+            filter.email = { $regex: search, $options: "i" };
+            break;
+
+          case "username":
+            filter.username = { $regex: search, $options: "i" };
+            break;
+
+          case "role":
+            const matchedRole = await Role.findOne({
+              name: { $regex: search, $options: "i" },
+            });
+            filter.role = matchedRole ? matchedRole._id : null;
+            break;
+
+          case "apotek":
+            const matchedApotek = await Apotek.findOne({
+              name: { $regex: search, $options: "i" },
+            });
+            filter.apotek = matchedApotek ? matchedApotek._id : null;
+            break;
+        }
+      }
+
+      // Find users with filter + pagination
+      const users = await User.find(filter).skip(start).limit(limit)
+      for(const pengguna of users){
+        const role = await Role.findById(pengguna.role);
+        const apotek = await Apotek.findById(pengguna.apotek);
+
+        pengguna.role = role?.name;
+        pengguna.apotek = apotek?.name;
+      }
+
       return res.status(200).json({ msg: "Authorized", user: users });
     } catch (error) {
       console.error(error);
@@ -205,6 +247,51 @@ async function getUser(req, res) {
   });
 }
 
+
+async function getUserCount(req, res) {
+  const { search = "", searchBy = "" } = req.query;
+
+  try {
+    let filter = { deletedAt: null };
+
+    if (search && searchBy) {
+      switch (searchBy) {
+        case "name":
+          filter.name = { $regex: search, $options: "i" };
+          break;
+
+        case "email":
+          filter.email = { $regex: search, $options: "i" };
+          break;
+
+        case "username":
+          filter.username = { $regex: search, $options: "i" };
+          break;
+
+        case "role":
+          const matchedRole = await Role.findOne({
+            name: { $regex: search, $options: "i" },
+          });
+          filter.role = matchedRole ? matchedRole._id : null;
+          break;
+
+        case "apotek":
+          const matchedApotek = await Apotek.findOne({
+            name: { $regex: search, $options: "i" },
+          });
+          filter.apotek = matchedApotek ? matchedApotek._id : null;
+          break;
+      }
+    }
+
+    const userCount = await User.countDocuments(filter);
+
+    return res.status(200).json({ count: userCount });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ msg: "Gagal mengambil user count" });
+  }
+}
 
 // 🟢 GET APOTEK LIST (from MongoDB)
 async function getApotek(req, res) {
@@ -240,7 +327,6 @@ async function getRoles(req, res) {
   });
 }
 
-
 // 🟢 DELETE USER (soft delete)
 async function deleteUser(req, res) {
   const { token } = req.query;
@@ -274,4 +360,5 @@ module.exports = {
   checkToken,
   getUserById,
   getUserRole,
+  getUserCount,
 };

@@ -142,7 +142,7 @@ export default function Sidebar({
               }}
             >
               <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                <ListItemIcon>{icon}</ListItemIcon>
+                <ListItemIcon sx={{ color: isActiveParent ? "white" : "inherit" }}>{icon}</ListItemIcon>
                 <Typography>{parent.menu}</Typography>
               </AccordionSummary>
 
@@ -171,7 +171,7 @@ export default function Sidebar({
                         },
                       }}
                     >
-                      <ListItemIcon>
+                      <ListItemIcon sx={{ color: isActiveParent ? "white" : "inherit" }}>
                         {iconMap[child.menu] || <DashboardIcon />}
                       </ListItemIcon>
                       <ListItemText primary={child.menu} />
@@ -211,7 +211,7 @@ export default function Sidebar({
 
   // DESKTOP SIDEBAR
   return (
-    <Box sx={{ height: "calc(100vh - 64px)" }}>
+    <Box sx={{ height: "100%" }}>
       {sidebarContent}
     </Box>
   );

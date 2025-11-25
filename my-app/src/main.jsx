@@ -25,7 +25,7 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <Home /> },
       { path: "/Users", element: <Users /> },
-      { path: "/userManagement/register", element: <Register /> },
+      // { path: "/userManagement/register", element: <Register /> },
       { path: "/Inventory", element: <InventoryManagement /> },
       { path: "/MenuAndRoles", element: <MenuRoleManager /> },
     ],

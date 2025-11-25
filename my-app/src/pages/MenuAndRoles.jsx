@@ -144,10 +144,6 @@ export default function MenuRoleManager() {
           mb: 3,
         }}
       >
-        <Button variant="outlined" color="secondary" onClick={() => navigate(-1)}>
-          ← Back
-        </Button>
-
         <Typography variant="h5" align="center" sx={{ flexGrow: 1 }}>
           🔐 Menu Role Management
         </Typography>

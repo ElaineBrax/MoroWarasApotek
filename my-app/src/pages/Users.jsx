@@ -7,37 +7,48 @@ import {
   Button,
   Paper,
   Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   IconButton,
   Box,
   CircularProgress,
-  Tab,
+  TextField,
+  Pagination,
+  PaginationItem,
 } from "@mui/material";
-import { Edit, Delete, ArrowBack } from "@mui/icons-material";
+
+import AddIcon from "@mui/icons-material/Add";
+import EditIcon from "@mui/icons-material/Edit";
+import { Delete } from "@mui/icons-material";
+import DynamicTable from "../components/Table";
+import RegisterEmployee from "./register";
 
 export default function UserManagement() {
   const [users, setUsers] = useState([]);
-  const [apoteks, setApoteks] = useState([]);
-  const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState(""); // ⭐ NEW
+  const [searchBy, setSearchBy] = useState("name");
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [countUser, setCountUser] = useState(0);
+  const [openAddModal, setOpenAddModal] = useState(false);
+  const [page, setPage] = useState(0);
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  // Fetch users from backend
-  const fetchUsers = async () => {
+  const fetchUsers = async (start, limit, search, searchBy) => {
     try {
-      const resUser = await client.get("/getUser?token=" + localStorage.getItem("token")); // Adjust endpoint
-      const resApotek = await client.get("/getApotek?token=" + localStorage.getItem("token"));
-      const resRole = await client.get("/getRoles?token=" + localStorage.getItem("token"));
-      console.log(resApotek.data.apotek);
-      console.log(resUser.data.user);
+      const resUser = await client.get(
+        `/getUser?start=${start}&limit=${limit}&search=${search}&searchBy=${searchBy}&token=${token}`
+      );
+
+      const resCount = await client.get(
+        `/getUserCount?search=${search}&searchBy=${searchBy}`
+      );
+
+      setCountUser(resCount.data.count);
       setUsers(resUser.data.user);
-      setApoteks(resApotek.data.apotek);
-      setRoles(resRole.data.role);
     } catch (error) {
       console.error("Failed to fetch users:", error);
       alert("Failed to fetch users!");
@@ -46,156 +57,188 @@ export default function UserManagement() {
     }
   };
 
-  const getApotekName = (apotekId) => {
-    const apotek = apoteks.find((a) => a._id === apotekId || a.id === apotekId);
-    return apotek ? apotek.name : "-";
-  };
-
-  const getRoleName = (roleId) => {
-    const role = roles.find((r) => r._id === roleId || r.id === roleId);
-    return role ? role.name : "-";
-  };
+  const headers = [
+    { label: "Name", value: "name" },
+    { label: "Username", value: "username" },
+    { label: "Email", value: "email" },
+    { label: "Apotek", value: "apotek" },
+    { label: "Role", value: "role" },
+    {
+      label: "Action",
+      value: "action",
+      render: (row) => (
+        <IconButton color="error" onClick={() => handleDelete(row._id)}>
+          <Delete />
+        </IconButton>
+      )
+    }
+  ];
 
   const checkToken = async () => {
     if (!token) {
-        console.warn("No token or user found, redirecting...");
-        navigate("/login");
-        return;
-      }
+      navigate("/login");
+      return;
+    }
 
-      // ✅ Check token
-      try {
-        const tokens = await client.get(`/checkToken?token=${token}`);
-        console.log("Token status:", tokens.status);
-      } catch (error) {
-        localStorage.clear();
-        navigate("/login");
-        return;
-      }
+    try {
+      await client.get(`/checkToken?token=${token}`);
+    } catch (error) {
+      localStorage.clear();
+      navigate("/login");
+    }
+  };
+
+  function paginationPaging(value){
+    fetchUsers((value-1)*rowsPerPage, rowsPerPage, search, searchBy);
+    setPage(value - 1);
+    return
   }
 
   useEffect(() => {
     checkToken();
-    fetchUsers();
+    fetchUsers(0, rowsPerPage, search, searchBy);
   }, []);
 
-  const handleBack = () => {
-    navigate("/");
-  };
+  useEffect(() => {
+    setPage(0); // reset page
+    fetchUsers(0, rowsPerPage, search, searchBy);
+  }, [search, searchBy]);
 
-  // Navigate to register page
-  const handleRegister = () => {
-    navigate("/userManagement/register"); // Adjust path to match your register page
-  };
+  // ⭐ Filtered users based on search
+  const filteredUsers = users;
 
-  // Edit user
-  const handleEdit = (userId) => {
-    navigate(`/users/edit/${userId}`); // Navigate to edit page
-  };
-
-  // Delete user
   const handleDelete = async (userId) => {
-    if (window.confirm("Are you sure you want to delete this user?")) {
+    if (window.confirm("Delete this user?")) {
       try {
-        await client.delete(`/deleteUser/${userId}?token=` + localStorage.getItem("token"));
-        alert("User deleted successfully!");
-        fetchUsers();
+        await client.delete(`/deleteUser/${userId}?token=${token}`);
+        alert("User deleted successfully");
+        fetchUsers(0, rowsPerPage, search, searchBy);
       } catch (error) {
-        console.error("Failed to delete user:", error);
-        alert("Failed to delete user!");
+        alert("Failed to delete user");
       }
     }
   };
 
   return (
-    <Container maxWidth="lg" sx={{ mt: 5 }}>
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          mb: 3,
-        }}
-      >
-        <Button
-            variant="outlined"
-            color="secondary"
-            startIcon={<ArrowBack />}
-            onClick={handleBack}
-            sx={{ borderRadius: 2 }}
-          >
-            Back
-        </Button>
-        <Typography variant="h4">User Management</Typography>
+    <Box component="main"
+      sx={{
+        p: {lg: 5, xs: 2},
+        bgcolor: "background.default",
+      }}>
+      <Box sx={{ display:"flex", width: "100%", mb: 3, justifyContent: "space-between", }}>
+        <Typography sx={{ fontWeight: 600, fontSize: {lg: 30, sm: 25, xs: 20} }}>
+          User Management
+        </Typography>
+
         <Button
           variant="contained"
-          color="primary"
-          onClick={handleRegister}
-          sx={{ borderRadius: 2 }}
+          startIcon={<AddIcon/>}
+          onClick={() => setOpenAddModal(true)}   // 👈 Open modal instead
+          sx={{ 
+            bgcolor: "primary.main", 
+            height: {lg: 50, xs: 30}, 
+            fontSize: {lg: 15, xs: 10}, 
+            px: {lg: 3, xs: 1},
+            "& .MuiButton-startIcon > *": {
+              fontSize: { lg: 20, xs: 14 }
+            } 
+          }}
         >
-          Register User
+          Add User
         </Button>
       </Box>
 
       {loading ? (
-        <Box display="flex" justifyContent="center" alignItems="center" mt={5}>
+        <Box display="flex" justifyContent="center" mt={5}>
           <CircularProgress />
         </Box>
       ) : (
-        <Paper elevation={3} sx={{ borderRadius: 3 }}>
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell align="center"><strong>Name</strong></TableCell>
-                  <TableCell align="center"><strong>Username</strong></TableCell>
-                  <TableCell align="center"><strong>Email</strong></TableCell>
-                  <TableCell align="center"><strong>Apotek</strong></TableCell>
-                  <TableCell align="center"><strong>Role</strong></TableCell>
-                  <TableCell align="center"><strong>Actions</strong></TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {users.length > 0 ? (
-                  users.map((user) => (
-                    <TableRow key={user._id}>
-                      <TableCell align="center">{user.name}</TableCell>
-                      <TableCell align="center">{user.username}</TableCell>
-                      <TableCell align="center">{user.email}</TableCell>
-                      <TableCell align="center">
-                        {getApotekName(user.apotek)}
-                      </TableCell>
-                      <TableCell align="center">
-                        {getRoleName(user.role)}
-                      </TableCell>
-                      <TableCell align="center">
-                        {/* <IconButton
-                          color="primary"
-                          onClick={() => handleEdit(user.id)}
-                        >
-                          <Edit />
-                        </IconButton> */}
-                        <IconButton
-                          color="error"
-                          onClick={() => handleDelete(user.id)}
-                        >
-                          <Delete />
-                        </IconButton>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center">
-                      No users found
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
+        <>
+          {/* ⭐ SEARCH BAR */}
+          <Box sx={{ display: "flex", mb: 3 }}>
+            <TextField
+              placeholder="Search users..."
+              variant="outlined"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              sx={{
+                width: "100%",
+                maxWidth: {lg: 450, md: 400, sm: 300, xs: 200},
+                "& .MuiOutlinedInput-root": {
+                  height: { lg: 50, md: 45, sm: 40, xs: 35 }, // 👈 Responsive height
+                  borderRadius: { lg: 4, md: 3, xs: 2 },
+                }
+              }}
+            />
+            <TextField
+              select
+              label="Search by"
+              value={searchBy}
+              onChange={(e) => setSearchBy(e.target.value)}
+              SelectProps={{ native: true }}
+              sx={{
+                width: { lg: 180, md: 160, sm: 140, xs: 120 },
+                ml: 3,
+                "& .MuiOutlinedInput-root": {
+                  height: { lg: 50, md: 45, sm: 40, xs: 35 },
+                  borderRadius: { lg: 4, md: 3, xs: 2 },
+                },
+              }}
+            >
+              <option value="name">Name</option>
+              <option value="username">Username</option>
+              <option value="email">Email</option>
+              <option value="role">Role</option>
+              <option value="apotek">Apotek</option>
+            </TextField>
+          </Box>
+
+          {/* ⭐ TABLE */}
+          <Paper elevation={3} sx={{ borderRadius: 3 }}>
+            <DynamicTable headers={headers} data={filteredUsers} />
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                p: 2,
+              }}
+            >
+              <Pagination
+                  count={Math.ceil(countUser / rowsPerPage)}
+                  page={page + 1}
+                  onChange={(e, value) => paginationPaging(value)}
+                  siblingCount={0}
+                  boundaryCount={0}
+                  renderItem={(item) => (
+                    <PaginationItem
+                      {...item}
+                      sx={{
+                        display:
+                          item.type === "page" && item.page !== page + 1
+                            ? "none"
+                            : "flex",
+                      }}
+                    />
+                  )}
+                />
+              <Box>
+                {countUser > 0 ? page * rowsPerPage + 1 : 0} - {countUser > rowsPerPage ? (page + 1) * rowsPerPage : countUser} of {countUser}
+              </Box>
+            </Box>
+          </Paper>
+        </>
       )}
-    </Container>
+      <Dialog open={openAddModal} onClose={() => setOpenAddModal(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Add New User</DialogTitle>
+
+        <DialogContent dividers>
+          {/* You can replace this with your own form */}
+          <RegisterEmployee onCancel={() => setOpenAddModal(false)}/>
+        </DialogContent>
+
+        
+      </Dialog>
+    </Box>
   );
 }

@@ -161,7 +161,7 @@ export default function Layout() {
     );
 
   return (
-    <Box display="flex" flexDirection="column" height="100vh">
+    <Box height="100vh">
       {/* Navbar receives the burger toggle when small screen */}
       <Navbar
         onLogout={handleLogout}
@@ -169,7 +169,7 @@ export default function Layout() {
         showMenuButton={isMobile}
       />
 
-      <Box display="flex" flexGrow={1}>
+      <Box display="flex" sx={{height: "92%"}}>
         {/* ⬅️ Sidebar switches between a Drawer and permanent sidebar */}
         <Sidebar
           menus={menus}
@@ -185,8 +185,7 @@ export default function Layout() {
         <Box
           component="main"
           sx={{
-            flexGrow: 1,
-            display: "flex",
+            width: "100%",
             bgcolor: "background.default",
           }}
         >

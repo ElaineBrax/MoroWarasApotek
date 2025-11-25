@@ -12,7 +12,7 @@ import { useNavigate } from "react-router-dom";
 import client from "../client"; // optional, if you already have API client
 import { set } from "react-hook-form";
 
-export default function RegisterEmployee() {
+export default function RegisterEmployee({ onCancel }) {
   const navigate = useNavigate();
 
   const [apoteks, setApoteks] = useState([]);
@@ -64,7 +64,7 @@ export default function RegisterEmployee() {
         data: formData
       }); // adjust your backend endpoint
       alert("Employee registered successfully!");
-      navigate("/userManagement"); // back to user management page
+      navigate("/Users"); // back to user management page
     } catch (err) {
       console.error(err);
       alert("Failed to register employee");
@@ -72,13 +72,8 @@ export default function RegisterEmployee() {
   };
 
   return (
-    <Container maxWidth="sm" sx={{ mt: 6 }}>
-      <Paper sx={{ p: 4 }}>
-        <Typography variant="h5" align="center" gutterBottom>
-          Register New Employee
-        </Typography>
-
-        <Box component="form" onSubmit={handleSubmit}>
+    <Container maxWidth="sm">
+        <Box component="form" onSubmit={handleSubmit} sx={{ mb: 4 }}>
           <TextField
             label="Name"
             name="name"
@@ -160,15 +155,16 @@ export default function RegisterEmployee() {
             Register
           </Button>
           <Button
+            type="button"
             variant="outlined"
+            color="error"
             fullWidth
-            sx={{ mt: 1 }}
-            onClick={() => navigate("/userManagement")}
+            onClick={onCancel}
+            sx={{ mt: 2 }}
           >
             Cancel
           </Button>
         </Box>
-      </Paper>
     </Container>
   );
 }
