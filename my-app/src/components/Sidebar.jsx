@@ -22,8 +22,12 @@ import MedicationIcon from "@mui/icons-material/Medication";
 import GroupIcon from "@mui/icons-material/Group";
 import AnalyticsIcon from "@mui/icons-material/Analytics";
 import SettingsIcon from "@mui/icons-material/Settings";
+import UserIcon from "@mui/icons-material/Person";
+import UsersIcon from "@mui/icons-material/People";
+import MenuRoles from "@mui/icons-material/List";
 
 import { useLocation } from "react-router-dom";
+import UserManagement from "../pages/Users";
 
 // icon map
 const iconMap = {
@@ -34,6 +38,9 @@ const iconMap = {
   Customers: <GroupIcon />,
   Reports: <AnalyticsIcon />,
   Settings: <SettingsIcon />,
+  Users: <UserIcon />,
+  "User Management": <UsersIcon />,
+  "Menu And Roles": <MenuRoles />,
 };
 
 export default function Sidebar({
@@ -185,18 +192,6 @@ export default function Sidebar({
       </List>
 
       <Divider />
-
-      <Box display="flex" alignItems="center" gap={2} p={2}>
-        <Avatar alt={user?.name} src={user?.avatar} />
-        <Box>
-          <Typography variant="body1" fontWeight={600}>
-            {user?.name || "User"}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {role?.name}
-          </Typography>
-        </Box>
-      </Box>
     </Box>
   );
 

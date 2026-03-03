@@ -23,14 +23,14 @@ import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import { Delete } from "@mui/icons-material";
 import DynamicTable from "../components/Table";
-import RegisterEmployee from "./register";
+import RegisterEmployee from "../components/register";
 
 export default function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState(""); // ⭐ NEW
+  const [search, setSearch] = useState("");
   const [searchBy, setSearchBy] = useState("name");
-  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rowsPerPage, setRowsPerPage] = useState(5);
   const [countUser, setCountUser] = useState(0);
   const [openAddModal, setOpenAddModal] = useState(false);
   const [page, setPage] = useState(0);
@@ -89,6 +89,7 @@ export default function UserManagement() {
   };
 
   function paginationPaging(value){
+    console.log((value-1)*rowsPerPage)
     fetchUsers((value-1)*rowsPerPage, rowsPerPage, search, searchBy);
     setPage(value - 1);
     return
@@ -193,7 +194,6 @@ export default function UserManagement() {
             </TextField>
           </Box>
 
-          {/* ⭐ TABLE */}
           <Paper elevation={3} sx={{ borderRadius: 3 }}>
             <DynamicTable headers={headers} data={filteredUsers} />
             <Box
@@ -223,7 +223,7 @@ export default function UserManagement() {
                   )}
                 />
               <Box>
-                {countUser > 0 ? page * rowsPerPage + 1 : 0} - {countUser > rowsPerPage ? (page + 1) * rowsPerPage : countUser} of {countUser}
+                {countUser > 0 ? page * rowsPerPage + 1 : 0} - {countUser > (page + 1) * rowsPerPage ? (page + 1) * rowsPerPage : countUser} of {countUser}
               </Box>
             </Box>
           </Paper>

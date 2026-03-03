@@ -17,6 +17,16 @@ const apotekSchema = new mongoose.Schema({
     required: [true, 'Phone number is required'],
     trim: true,
   },
+  SIPA: {
+    type: String,
+    required: [true, 'SIPA is required'],
+    trim: true,
+  },
+  izin_apotek: {
+    type: String,
+    required: [true, 'Izin Apotek is required'],
+    trim: true,
+  },
 }, {
   timestamps: true, // adds createdAt and updatedAt
 });

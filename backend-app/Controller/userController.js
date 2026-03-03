@@ -3,7 +3,8 @@ const jwt = require("jsonwebtoken");
 const User = require("../Model/userModel");
 const Apotek = require("../Model/apotekModel");
 const Role = require("../Model/roleModel");
-const Menu = require("../Model/menuModel"); // ✅ new import
+const Menu = require("../Model/menuModel");
+const Shift = require("../Model/shiftModel")
 const JWT_KEY = process.env.JWT_KEY;
 
 
@@ -230,6 +231,7 @@ async function getUser(req, res) {
       }
 
       // Find users with filter + pagination
+      console.log(start, limit);
       const users = await User.find(filter).skip(start).limit(limit)
       for(const pengguna of users){
         const role = await Role.findById(pengguna.role);
@@ -310,6 +312,22 @@ async function getApotek(req, res) {
   });
 }
 
+async function getApotekById(req, res) {
+  const { id } = req.query;
+  const token = req.headers['authorization'];
+  jwt.verify(token, JWT_KEY, async (err) => {
+    if (err) return res.status(401).json({ msg: "Unauthorized" });
+
+    try {
+      const apotek = await Apotek.findById(id); // return single object, not array
+      if (!apotek) return res.status(404).json({ msg: "Apotek tidak ditemukan" });
+      return res.status(200).json({ msg: "Authorized", apotek });
+    } catch (error) {
+      console.error(error);
+      return res.status(500).json({ msg: "Gagal mengambil data apotek" });
+    }
+  });
+}
 
 // 🟢 GET ROLES (from MongoDB)
 async function getRoles(req, res) {
@@ -345,6 +363,88 @@ async function deleteUser(req, res) {
   });
 }
 
+async function getUserSearch(req, res){
+  const { q } = req.query;
+
+  try {
+    const users = await User.find({
+      name: { $regex: q, $options: "i" },
+    });
+
+    const roleIds = users.map(u => u.role);
+    const apotekIds = users.map(u => u.apotek);
+
+    const roles = await Role.find({ _id: { $in: roleIds } });
+    const apoteks = await Apotek.find({ _id: { $in: apotekIds } });
+
+    const enrichedUsers = users.map(user => {
+      const role = roles.find(r => r._id.toString() === user.role?.toString());
+      const apotek = apoteks.find(a => a._id.toString() === user.apotek?.toString());
+
+      return {
+        ...user.toObject(),
+        roleName: role?.name || "",
+        apotekName: apotek?.name || "",
+      };
+    });
+
+    res.json({ users: enrichedUsers });
+
+  } catch (err) {
+    res.status(500).json({ message: "Error fetching users" });
+  }
+}
+
+async function verifyShiftPassword (req, res){
+  const { token, password, form } = req.body;
+
+  const decoded = jwt.verify(token, JWT_KEY);
+  const user = await User.findById(decoded.userID);
+  if (!user) {
+    return res.json({ success: false });
+  }
+  
+  if (user.password == password) {
+    const newShift = new Shift({
+      kode_shift: form.kodeShift,
+      penanggung_jawab: form.penanggungjawab,
+      bgn_dttm: new Date(),
+      end_dttm: null
+    });
+
+    await newShift.save();
+    return res.json({ success: true, shiftId: newShift._id });
+  }
+
+  return res.json({ success: false });
+};
+
+async function getApotekUser(req, res){
+  const token = req.headers['authorization'];
+  const decoded = jwt.verify(token, JWT_KEY);
+  const user = await User.findById(decoded.userID);
+
+  return res.json({ apotek: user.apotek });
+}
+
+async function getCurrentUser(req, res) {
+  const token = req.headers['authorization'];
+  const decoded = jwt.verify(token, JWT_KEY);
+  const user = await User.findById(decoded.userID);
+  return res.json({ user });
+}
+
+async function finishShift(req, res) {
+  const {shiftId} = req.query
+  await Shift.findByIdAndUpdate(shiftId, {
+    end_dttm: new Date()
+  });
+
+  const shiftDetail = await Shift.findById(shiftId)
+
+  return res.json({ shiftDetail });
+}
+
 
 // Export all controllers
 module.exports = {
@@ -354,11 +454,17 @@ module.exports = {
   getLastId,
   getMenu, // ✅ now uses Menu model
   getUser,
-  getApotek, // ✅ returns single object
+  getApotek, 
+  getApotekById,
   getRoles,
   deleteUser,
   checkToken,
   getUserById,
+  getApotekUser,
   getUserRole,
   getUserCount,
+  getUserSearch,
+  verifyShiftPassword,
+  getCurrentUser,
+  finishShift
 };

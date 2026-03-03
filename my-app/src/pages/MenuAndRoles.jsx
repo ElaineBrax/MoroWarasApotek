@@ -1,36 +1,44 @@
 import React, { useEffect, useState } from "react";
 import {
-  Container,
+  Box,
   Typography,
   Paper,
   Table,
   TableHead,
-  TableBody,
   TableRow,
   TableCell,
+  TableBody,
   Checkbox,
-  CircularProgress,
   Button,
+  CircularProgress,
   Stack,
-  Box,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   TextField,
+  Divider,
+  List,
+  ListItemButton,
+  ListItemText,
 } from "@mui/material";
-import { useNavigate } from "react-router-dom";
-import client from "../client";
+import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 
-export default function MenuRoleManager() {
+import client from "../client";
+import Navbar from "../components/Navbar";
+import Sidebar from "../components/Sidebar";
+
+export default function RolePermissionPage() {
   const [menus, setMenus] = useState([]);
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [changedMenus, setChangedMenus] = useState({});
   const [openRoleModal, setOpenRoleModal] = useState(false);
+  const [selectedRole, setSelectedRole] = useState(null);
   const [newRoleName, setNewRoleName] = useState("");
+
   const token = localStorage.getItem("token");
-  const navigate = useNavigate();
 
   useEffect(() => {
     fetchMenus();
@@ -39,9 +47,13 @@ export default function MenuRoleManager() {
   const fetchMenus = async () => {
     setLoading(true);
     try {
-      const res = await client.get(`/getMenuAndRole`, { params: { token } });
+      const res = await client.get(`/getMenuAndRole`, {
+        params: { token },
+      });
       setMenus(res.data.menus);
       setRoles(res.data.roles);
+      console.log(res.data.menus);
+      setSelectedRole(res.data.roles[0]); // Auto-select first role
     } catch (err) {
       console.error(err);
       alert("Failed to load menus");
@@ -55,11 +67,13 @@ export default function MenuRoleManager() {
       prev.map((menu) => {
         if (menu._id === menuId) {
           let updatedRoles = menu.role.map((r) => r._id);
+
           if (checked) {
             if (!updatedRoles.includes(roleId)) updatedRoles.push(roleId);
           } else {
             updatedRoles = updatedRoles.filter((id) => id !== roleId);
           }
+
           return {
             ...menu,
             role: roles.filter((r) => updatedRoles.includes(r._id)),
@@ -69,25 +83,19 @@ export default function MenuRoleManager() {
       })
     );
 
-    setChangedMenus((prev) => ({
-      ...prev,
-      [menuId]: true,
-    }));
+    setChangedMenus((prev) => ({ ...prev, [menuId]: true }));
   };
 
   const handleSaveChanges = async () => {
     try {
       const updatedMenus = menus
-        .filter((menu) => changedMenus[menu._id])
-        .map((menu) => ({
-          menuId: menu._id,
-          roleIds: menu.role.map((r) => r._id),
+        .filter((m) => changedMenus[m._id])
+        .map((m) => ({
+          menuId: m._id,
+          roleIds: m.role.map((r) => r._id),
         }));
 
-      if (updatedMenus.length === 0) {
-        alert("No changes to save");
-        return;
-      }
+      if (updatedMenus.length === 0) return alert("No changes to save");
 
       const res = await client.put(`/updateMenuAndRole?token=${token}`, {
         data: { updatedMenus },
@@ -95,30 +103,27 @@ export default function MenuRoleManager() {
 
       setMenus(res.data.menus);
       setChangedMenus({});
-      alert("✅ Changes saved successfully!");
+      alert("Changes saved successfully!");
     } catch (err) {
       console.error(err);
       alert("Failed to save changes");
     }
   };
 
-  // 🧩 Add Role modal logic
   const handleAddRole = async () => {
+    if (!newRoleName.trim()) return alert("Please enter role name");
+
     console.log("Adding role:", newRoleName);
-    if (!newRoleName.trim()) {
-      alert("Please enter a role name");
-      return;
-    }
     try {
       await client.post(`/addRole`, {
          data:{
             name: newRoleName 
         }
-    });
+      });
+
       setNewRoleName("");
       setOpenRoleModal(false);
-      await fetchMenus(); // auto refresh after adding role
-      alert("✅ Role added successfully!");
+      fetchMenus();
     } catch (err) {
       console.error(err);
       alert("Failed to add role");
@@ -127,115 +132,179 @@ export default function MenuRoleManager() {
 
   if (loading) {
     return (
-      <Container sx={{ textAlign: "center", mt: 5 }}>
+      <Box textAlign="center" mt={5}>
         <CircularProgress />
-      </Container>
+      </Box>
     );
   }
 
+  // Group menus by parent
+  const groupedMenus = menus.reduce((acc, menu) => {
+    const parentId = menu.parent || "root";
+    if (!acc[parentId]) acc[parentId] = [];
+    acc[parentId].push(menu);
+    return acc;
+  }, {});
+
+
   return (
-    <Container maxWidth="md" sx={{ mt: 5 }}>
-      {/* 🔹 Header Section */}
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          mb: 3,
-        }}
-      >
-        <Typography variant="h5" align="center" sx={{ flexGrow: 1 }}>
-          🔐 Menu Role Management
+    <Box display="flex">
+
+      {/* PAGE CONTENT */}
+      <Box p={4} flexGrow={1}>
+        <Typography variant="h4" fontWeight="bold">
+          User Roles & Permissions
+        </Typography>
+        <Typography color="gray" mb={3}>
+          Define roles, assign permissions, and control menu accessibility.
         </Typography>
 
-        <Stack direction="row" spacing={1}>
-          <Button
-            variant="contained"
-            color="success"
-            onClick={() => setOpenRoleModal(true)}
-          >
-            + Add Role
-          </Button>
-        </Stack>
-      </Box>
+        <Box display="grid" gridTemplateColumns="300px 1fr" gap={3}>
+          {/* LEFT ROLES LIST */}
+          <Paper sx={{ p: 2 }}>
+            <Box display="flex" justifyContent="space-between">
+              <Typography fontWeight="bold">Roles</Typography>
+              <Button variant="contained" onClick={() => setOpenRoleModal(true)}>
+                Add Role
+              </Button>
+            </Box>
 
-      {/* 🔹 Table Section */}
-      <Paper sx={{ p: 2, overflowX: "auto" }}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>
-                <strong>Menu</strong>
-              </TableCell>
-              {roles.map((role) => (
-                <TableCell key={role._id} align="center">
-                  {role.name}
-                </TableCell>
+            <List sx={{ mt: 2 }}>
+              {roles.map((r) => (
+                <ListItemButton
+                  key={r._id}
+                  onClick={() => setSelectedRole(r)}
+                  selected={selectedRole?._id === r._id}
+                >
+                  <ListItemText primary={r.name} />
+                </ListItemButton>
               ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {menus.map((menu) => (
-              <TableRow
-                key={menu._id}
-                sx={{
-                  backgroundColor: changedMenus[menu._id]
-                    ? "#fff8e1"
-                    : "inherit",
-                }}
-              >
-                <TableCell>{menu.menu}</TableCell>
-                {roles.map((role) => {
-                  const checked = menu.role.some((r) => r._id === role._id);
+            </List>
+          </Paper>
+
+          {/* RIGHT PERMISSIONS TABLE */}
+          <Paper sx={{ p: 3 }}>
+            <Typography variant="h6" fontWeight="bold">
+              Permissions for {selectedRole?.name}
+            </Typography>
+
+            <Divider sx={{ my: 2 }} />
+
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>
+                    <strong>Menu Item</strong>
+                  </TableCell>
+                  <TableCell align="center">
+                    <strong>Access</strong>
+                  </TableCell>
+                </TableRow>
+              </TableHead>
+
+              <TableBody>
+                {/* Loop parents first (menus with parent=null) */}
+                {groupedMenus["root"]?.map((parentMenu) => {
+                  const children = groupedMenus[parentMenu._id] || [];
+
+                  const isCheckedParent = parentMenu.role.some(
+                    (r) => r._id === selectedRole._id
+                  );
+
                   return (
-                    <TableCell align="center" key={role._id}>
-                      <Checkbox
-                        checked={checked}
-                        onChange={(e) =>
-                          toggleRole(menu._id, role._id, e.target.checked)
-                        }
-                      />
-                    </TableCell>
+                    <React.Fragment key={parentMenu._id}>
+
+                      {/* PARENT ROW */}
+                      <TableRow>
+                        <TableCell>
+                          {parentMenu.menu}
+                        </TableCell>
+
+                        <TableCell align="center">
+                          {/* Only show checkbox if NO children */}
+                          {children.length === 0 && (
+                            <Checkbox
+                              checked={isCheckedParent}
+                              onChange={(e) =>
+                                toggleRole(
+                                  parentMenu._id,
+                                  selectedRole._id,
+                                  e.target.checked
+                                )
+                              }
+                              icon={<RadioButtonUncheckedIcon />}
+                              checkedIcon={<CheckCircleIcon />}
+                            />
+                          )}
+                        </TableCell>
+                      </TableRow>
+
+                      {/* CHILD MENUS */}
+                      {children.map((child) => {
+                        const checkedChild = child.role.some(
+                          (r) => r._id === selectedRole._id
+                        );
+
+                        return (
+                          <TableRow key={child._id} >
+                            <TableCell sx={{ pl: 7 }}>
+                              {child.menu}
+                            </TableCell>
+                            <TableCell align="center">
+                              <Checkbox
+                                checked={checkedChild}
+                                onChange={(e) =>
+                                  toggleRole(child._id, selectedRole._id, e.target.checked)
+                                }
+                                icon={<RadioButtonUncheckedIcon />}
+                                checkedIcon={<CheckCircleIcon />}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+
+                    </React.Fragment>
                   );
                 })}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Paper>
+              </TableBody>
+            </Table>
 
-      {/* 🔹 Action Buttons */}
-      <Stack direction="row" spacing={2} sx={{ mt: 3, justifyContent: "flex-end" }}>
-        <Button variant="contained" color="primary" onClick={handleSaveChanges}>
-          💾 Save Changes
-        </Button>
-        <Button variant="outlined" onClick={fetchMenus}>
-          🔄 Refresh
-        </Button>
-      </Stack>
+            <Stack direction="row" justifyContent="flex-end" spacing={2} mt={3}>
+              <Button variant="outlined" onClick={fetchMenus}>
+                Refresh
+              </Button>
 
-      {/* 🔹 Add Role Modal */}
-      <Dialog open={openRoleModal} onClose={() => setOpenRoleModal(false)}>
-        <DialogTitle>Add New Role</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            label="Role Name"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={newRoleName}
-            onChange={(e) => setNewRoleName(e.target.value)}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenRoleModal(false)}>Cancel</Button>
-          <Button variant="contained" color="success" onClick={handleAddRole}>
-            Save
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Container>
+              <Button variant="contained" onClick={handleSaveChanges}>
+                Save Changes
+              </Button>
+            </Stack>
+          </Paper>
+        </Box>
+
+        {/* ADD ROLE MODAL */}
+        <Dialog open={openRoleModal} onClose={() => setOpenRoleModal(false)}>
+          <DialogTitle>Add New Role</DialogTitle>
+          <DialogContent>
+            <TextField
+              autoFocus
+              label="Role Name"
+              fullWidth
+              value={newRoleName}
+              onChange={(e) => setNewRoleName(e.target.value)}
+              sx={{
+                mt:1
+              }}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setOpenRoleModal(false)}>Cancel</Button>
+            <Button variant="submit" onClick={handleAddRole}>
+              Save
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Box>
+    </Box>
   );
 }

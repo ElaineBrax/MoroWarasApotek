@@ -4,23 +4,40 @@ import {
   Toolbar,
   Typography,
   IconButton,
+  Avatar,
   Button,
   Box,
   Tooltip,
   useMediaQuery,
   useTheme,
+  Menu,
+  MenuItem,
 } from "@mui/material";
 
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import SettingsIcon from "@mui/icons-material/Settings";
+import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 
-export default function Navbar({ onLogout, showMenuButton, onMenuClick }) {
+export default function Navbar({ user, role, onLogout, showMenuButton, onMenuClick }) {
   const theme = useTheme();
   const isBelow1200 = useMediaQuery("(max-width:1200px)"); // <1200px
+  const isXS = useMediaQuery(theme.breakpoints.down("sm")); 2
+
+  const [anchorEl, setAnchorEl] = React.useState(null);
+  const open = Boolean(anchorEl);
+
+  const handleOpenMenu = (event) => {
+    setAnchorEl(event.currentTarget);
+  };
+
+  const handleCloseMenu = () => {
+    setAnchorEl(null);
+  };
 
   return (
+    <>
     <AppBar
       position="sticky"
       elevation={1}
@@ -69,11 +86,8 @@ export default function Navbar({ onLogout, showMenuButton, onMenuClick }) {
           </Typography>
         </Box>
 
-        {/* RIGHT AREA */}
-        <Box display="flex" alignItems="center" gap={isBelow1200 ? 0 : 1}>
-
-          {/* LOGOUT BUTTON */}
-          <Button
+            {/* LOGOUT BUTTON */}
+          {/* <Button
             variant="contained"
             color="success"
             onClick={onLogout}
@@ -86,9 +100,44 @@ export default function Navbar({ onLogout, showMenuButton, onMenuClick }) {
             }}
           >
             Logout
-          </Button>
+          </Button> */}
+        {/* RIGHT AREA */}
+        <Box display="flex" sx={{width: {sm: '20%', md: '15%', lg: '10%'}, cursor: 'pointer' }} alignItems="center" gap={isBelow1200 ? 0 : 1} onClick={handleOpenMenu}>
+          <Box display="flex" alignItems="center" sx={{width: '100%'}} gap={2} p={2}>
+            <Avatar alt={user?.name} src={user?.avatar} />
+            {!isXS && (
+              <Box>
+                <Typography variant="body1" fontWeight={600}>
+                  {user?.name || "User"}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {role?.name}
+                </Typography>
+              </Box>
+            )}
+          </Box>
         </Box>
       </Toolbar>
     </AppBar>
+    <Menu
+      id="user-menu"
+      anchorEl={anchorEl}
+      open={open}
+      onClose={handleCloseMenu}
+      anchorOrigin={{
+        vertical: 'bottom',
+        horizontal: 'right',
+      }}
+      transformOrigin={{
+        vertical: 'top',
+        horizontal: 'right',
+      }}
+    >
+      <MenuItem onClick={onLogout}>
+        <LogoutIcon sx={{ mr: 1 }} />
+        Logout
+      </MenuItem>
+    </Menu>
+    </>
   );
 }

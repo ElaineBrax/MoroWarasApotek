@@ -48,7 +48,8 @@ async function updateMenuRoles(req, res) {
 }
 
 async function addRole(req, res) {
-  const { name } = req.body;
+  const { name } = req.body.data;
+  console.log(name);
   if (!name) return res.status(400).json({ msg: "Role name required" });
 
   const newRole = new Role({ name });
