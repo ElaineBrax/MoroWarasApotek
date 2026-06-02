@@ -50,23 +50,7 @@ import { styled } from '@mui/material/styles';
 import client from "../client"; // your axios instance
 import { useNavigate } from "react-router-dom";
 
-// Styled components
-const StyledCard = styled(Card)(({ theme }) => ({
-  height: '100%',
-  transition: 'transform 0.2s, box-shadow 0.2s',
-  '&:hover': {
-    transform: 'translateY(-4px)',
-    boxShadow: theme.shadows[4],
-  },
-}));
 
-const StyledAvatar = styled(Avatar)(({ theme }) => ({
-  width: 56,
-  height: 56,
-  backgroundColor: theme.palette.primary.main,
-  fontSize: '1.5rem',
-  fontWeight: 600,
-}));
 
 const StyledDialogTitle = styled(DialogTitle)(({ theme }) => ({
   backgroundColor: theme.palette.primary.main,
@@ -129,6 +113,10 @@ export default function Distributors() {
   useEffect(() => {
     fetchDistributors();
   }, [page, rowsPerPage]);
+
+  useEffect(() => {
+    fetchDistributors();
+  }, [openAddDialog]);
 
   const handleSearch = () => {
     setPage(0);

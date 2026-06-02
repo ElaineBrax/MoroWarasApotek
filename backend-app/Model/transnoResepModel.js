@@ -57,7 +57,6 @@ const transactionSchema = new mongoose.Schema({
   tuslah: {
     type: Number,
     default: 0,
-    min: 0
   },
   total: {
     type: Number,

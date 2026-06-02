@@ -19,6 +19,8 @@ import DashboardIcon from "@mui/icons-material/Dashboard";
 import StorefrontIcon from "@mui/icons-material/Storefront";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
 import MedicationIcon from "@mui/icons-material/Medication";
+import ShoppingBagIcon from "@mui/icons-material/ShoppingBag";
+import { ReceiptLong, ShoppingBasket, LocalShipping, LocalHospital, CalendarMonth } from "@mui/icons-material";
 import GroupIcon from "@mui/icons-material/Group";
 import AnalyticsIcon from "@mui/icons-material/Analytics";
 import SettingsIcon from "@mui/icons-material/Settings";
@@ -39,8 +41,15 @@ const iconMap = {
   Reports: <AnalyticsIcon />,
   Settings: <SettingsIcon />,
   Users: <UserIcon />,
+  Transactions: <ReceiptLong />,
   "User Management": <UsersIcon />,
   "Menu And Roles": <MenuRoles />,
+  "Product Management": <ShoppingBagIcon />,
+  "Wholesale Transactions": <ShoppingBasket />,
+  "Distributors": <LocalShipping />,
+  "Add Patient": <LocalHospital />,
+  "Appointment": <CalendarMonth />,
+  "Transaction History": <AnalyticsIcon />
 };
 
 export default function Sidebar({

@@ -28,9 +28,16 @@ export default function AddWholesalePage() {
   const [productOptions, setProductOptions] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
 
+  // New state for distributors
+  const [distributorOptions, setDistributorOptions] = useState([]);
+  const [loadingDistributors, setLoadingDistributors] = useState(false);
+
+  // Add state to store the selected distributor object
+  const [selectedDistributor, setSelectedDistributor] = useState(null);
+
   const [form, setForm] = useState({
     kodeWholesale: "",
-    distributor: "",
+    distributor: "", // This stores the distributor _id
     activityDate: new Date().toISOString().split("T")[0],
     status: "unpaid",
     otherFees: 0,
@@ -56,6 +63,45 @@ export default function AddWholesalePage() {
     grandTotal - Number(form.paidAmount || 0);
 
   /* ===========================
+     FETCH DISTRIBUTORS
+  =========================== */
+
+  const fetchDistributors = async (searchText) => {
+    if (!searchText) {
+      return;
+    }
+
+    try {
+      setLoadingDistributors(true);
+      const response = await client.get(`/getDistributorSearch?q=${searchText}`, {
+        headers: { Authorization: `${token}` }
+      });
+
+      console.log(response.data)
+      setDistributorOptions(response.data.distributors || []);
+    } catch (err) {
+      console.error("Failed to fetch distributors:", err);
+    } finally {
+      setLoadingDistributors(false);
+    }
+  };
+
+  // Debounced distributor search
+  const searchDistributors = useMemo(
+    () =>
+      debounce(async (searchText) => {
+        await fetchDistributors(searchText);
+      }, 500),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      searchDistributors.cancel();
+    };
+  }, [searchDistributors]);
+
+  /* ===========================
      FETCH DETAIL (EDIT MODE)
   =========================== */
 
@@ -64,7 +110,7 @@ export default function AddWholesalePage() {
   }, []);
 
   const fetchWholesaleDetail = async () => {
-  try {
+    // try {
     const res = await client.get(`/getWholesaleById?id=${id}`, {
       headers: { Authorization: `${token}` },
     });
@@ -89,11 +135,11 @@ export default function AddWholesalePage() {
       // satuan units
       if (product.satuan?.length > 0) {
         product.satuan.forEach((s) => {
-            console.log(item.unit?.name)
-            unitOptions.push({
-                unitId: s.unit._id,
-                name: s.unit?.name || "", // use backend unit name
-            });
+          console.log(item.unit?.name)
+          unitOptions.push({
+            unitId: s.unit._id,
+            name: s.unit?.name || "", // use backend unit name
+          });
         });
       }
 
@@ -107,6 +153,7 @@ export default function AddWholesalePage() {
         unit_price: item.price,
         unitOptions,
         batches: item.batches.map((batch) => ({
+          no_batch: batch.no_batch || "",
           quantity: batch.quantity,
           unitMeasure: batch.unit_measure?.name,
           expired_date: batch.expired_date
@@ -115,6 +162,7 @@ export default function AddWholesalePage() {
         })),
       };
     });
+    console.log(transformedProducts)
 
     // 🔥 VERY IMPORTANT: preload products into Autocomplete options
     const preloadOptions = data.products.map(
@@ -123,9 +171,25 @@ export default function AddWholesalePage() {
 
     setProductOptions(preloadOptions);
 
+    // Fetch the selected distributor to add to options and set as selected
+    if (data.distributor) {
+      try {
+        const distributorRes = await client.get(`/getDistributorById/${data.distributor}`, {
+          headers: { Authorization: `${token}` }
+        });
+        console.log(distributorRes.data.distributor)
+        if (distributorRes.data.distributor) {
+          setSelectedDistributor(distributorRes.data.distributor);
+          setDistributorOptions([distributorRes.data.distributor]);
+        }
+      } catch (err) {
+        console.error("Failed to fetch distributor details:", err);
+      }
+    }
+
     setForm({
       kodeWholesale: data.kode_wholesale,
-      distributor: data.distributor,
+      distributor: data.distributor, // This is the _id
       activityDate: data.activity_date.split("T")[0],
       status: data.status,
       otherFees: data.Other_Fee || 0,
@@ -134,47 +198,47 @@ export default function AddWholesalePage() {
       productList: transformedProducts,
     });
 
-  } catch (error) {
-    console.error("Failed to fetch wholesale detail:", error);
-  }
-};
+    // } catch (error) {
+    //   console.error("Failed to fetch wholesale detail:", error);
+    // }
+  };
 
   /* ===========================
      PRODUCT SEARCH (DEBOUNCE)
   =========================== */
 
-    const searchProducts = useMemo(
-        () =>
-        debounce(async (searchText) => {
-            if (!searchText) return;
-            try {
-            setLoadingProducts(true);
-            const res = await client.get(
-                `/getProductsSearch?q=${searchText}`
-            );
-                setProductOptions((prev) => {
-                    const existing = prev || [];
+  const searchProducts = useMemo(
+    () =>
+      debounce(async (searchText) => {
+        if (!searchText) return;
+        try {
+          setLoadingProducts(true);
+          const res = await client.get(
+            `/getProductsSearch?q=${searchText}`
+          );
+          setProductOptions((prev) => {
+            const existing = prev || [];
 
-                    const merged = [
-                        ...existing,
-                        ...res.data.products.filter(
-                        (newItem) =>
-                            !existing.some(
-                            (oldItem) => oldItem._id === newItem._id
-                            )
-                        ),
-                    ];
+            const merged = [
+              ...existing,
+              ...res.data.products.filter(
+                (newItem) =>
+                  !existing.some(
+                    (oldItem) => oldItem._id === newItem._id
+                  )
+              ),
+            ];
 
-                    return merged;
-                });
-            } catch (err) {
-            console.error(err);
-            } finally {
-            setLoadingProducts(false);
-            }
-        }, 500),
-        []
-    );
+            return merged;
+          });
+        } catch (err) {
+          console.error(err);
+        } finally {
+          setLoadingProducts(false);
+        }
+      }, 500),
+    []
+  );
 
   useEffect(() => {
     return () => searchProducts.cancel();
@@ -188,6 +252,15 @@ export default function AddWholesalePage() {
     setForm((prev) => ({
       ...prev,
       [field]: e.target.value,
+    }));
+  };
+
+  // Fixed handler for distributor autocomplete - saves _id and selected object
+  const handleDistributorChange = (event, newValue) => {
+    setSelectedDistributor(newValue);
+    setForm((prev) => ({
+      ...prev,
+      distributor: newValue ? newValue._id : "", // Save the _id, not the name
     }));
   };
 
@@ -205,6 +278,7 @@ export default function AddWholesalePage() {
           unit_price: 0,
           batches: [
             {
+              no_batch: "",
               quantity: 0,
               unitMeasure: "",
               expired_date: "",
@@ -272,7 +346,7 @@ export default function AddWholesalePage() {
         ...updated[index],
         unitId,
         unitName: selectedUnit?.name || "",
-        unit_price: selectedUnit?.price || 0,
+        unit_price: (updated[index].selectedProduct?.satuan.find(s => s.unit._id === unitId)?.buying_price * updated[index].quantity) || (updated[index].selectedProduct?.buying_price * updated[index].quantity) || 0,
         batches: updated[index].batches.map((b) => ({
           ...b,
           unitMeasure: selectedUnit?.name || "",
@@ -287,6 +361,7 @@ export default function AddWholesalePage() {
     setForm((prev) => {
       const updated = [...prev.productList];
       updated[productIndex].batches.push({
+        no_batch: "",
         quantity: 0,
         unitMeasure:
           updated[productIndex].unitName || "",
@@ -311,54 +386,55 @@ export default function AddWholesalePage() {
      SAVE (CREATE / UPDATE)
   =========================== */
 
-    function transformWholesalePayload(formState) {
-        const cleanedProducts = formState.productList.map(item => ({
-            productId: item.productId,
-            quantity: Number(item.quantity) || 0,
-            unitMeasure: item.unitId,
-            unit_price: Number(item.unit_price) || 0,
-            batches: item.batches.map(batch => ({
-                quantity: Number(batch.quantity) || 0,
-                expired_date: batch.expired_date,
-                unitMeasure: item.unitId
-            }))
-        }));
+  function transformWholesalePayload(formState) {
+    const cleanedProducts = formState.productList.map(item => ({
+      productId: item.productId,
+      quantity: Number(item.quantity) || 0,
+      unitMeasure: item.unitId,
+      unit_price: Number(item.unit_price) || 0,
+      batches: item.batches.map(batch => ({
+        no_batch: batch.no_batch || "",
+        quantity: Number(batch.quantity) || 0,
+        expired_date: batch.expired_date,
+        unitMeasure: item.unitId
+      }))
+    }));
 
-        return {
-            kodeWholesale: formState.kodeWholesale,
-            distributor: formState.distributor,
-            activityDate: formState.activityDate,
-            status: formState.status,
-            otherFees: formState.otherFees,
-            discount: formState.discount,
-            paidAmount: formState.paidAmount,
-            subtotal,
-            grandTotal,
-            notPaidAmount,
-            productList: cleanedProducts
-        };
-    }
+    return {
+      kodeWholesale: formState.kodeWholesale,
+      distributor: formState.distributor, // This is now the _id
+      activityDate: formState.activityDate,
+      status: formState.status,
+      otherFees: formState.otherFees,
+      discount: formState.discount,
+      paidAmount: formState.paidAmount,
+      subtotal,
+      grandTotal,
+      notPaidAmount,
+      productList: cleanedProducts
+    };
+  }
 
   const handleSave = async () => {
     try {
-        // const payload = {
-        //     ...form,
-        //     subtotal,
-        //     grandTotal,
-        //     notPaidAmount,
-        // };
+      // const payload = {
+      //     ...form,
+      //     subtotal,
+      //     grandTotal,
+      //     notPaidAmount,
+      // };
 
-        await client.put(
-          `/updateWholesale?wholesaleId=${id}`,
-          transformWholesalePayload(form),
-          { headers: { Authorization: token } }
-        );
-        alert("Wholesale updated successfully!");
+      await client.put(
+        `/updateWholesale?wholesaleId=${id}`,
+        transformWholesalePayload(form),
+        { headers: { Authorization: token } }
+      );
+      alert("Wholesale updated successfully!");
 
-        navigate(-1);
+      navigate(-1);
     } catch (error) {
-        console.error(error);
-        alert("Failed to save wholesale!");
+      console.error(error);
+      alert("Failed to save wholesale!");
     }
   };
 
@@ -374,25 +450,25 @@ export default function AddWholesalePage() {
 
   return (
     <Box p={4}>
-        <Box
-            mb={4}
-            display="flex"
-            justifyContent="space-between"
-            flexWrap="wrap"
-            gap={2}
-        >
-            <Box>
-                <Typography variant="h4" fontWeight={700}>
-                    Edit Wholesale Activity
-                </Typography>
-                <Typography color="text.secondary">
-                    Edit distribution record for pharmaceutical supplies.
-                </Typography>
-            </Box>
-            <Stack direction="row" spacing={2}>
-                <Button variant="outlined" onClick={() => navigate(-1)}>Cancel</Button>
-            </Stack>
+      <Box
+        mb={4}
+        display="flex"
+        justifyContent="space-between"
+        flexWrap="wrap"
+        gap={2}
+      >
+        <Box>
+          <Typography variant="h4" fontWeight={700}>
+            Edit Wholesale Activity
+          </Typography>
+          <Typography color="text.secondary">
+            Edit distribution record for pharmaceutical supplies.
+          </Typography>
         </Box>
+        <Stack direction="row" spacing={2}>
+          <Button variant="outlined" onClick={() => navigate(-1)}>Cancel</Button>
+        </Stack>
+      </Box>
 
       <Stack spacing={4}>
         <Paper sx={{ p: 3 }}>
@@ -407,11 +483,32 @@ export default function AddWholesalePage() {
             </Grid>
 
             <Grid item size={3}>
-              <TextField
-                fullWidth
-                label="Distributor"
-                value={form.distributor}
-                onChange={handleChange("distributor")}
+              <Autocomplete
+                value={selectedDistributor}
+                onChange={handleDistributorChange}
+                options={distributorOptions}
+                getOptionLabel={(option) => option?.name || ""}
+                isOptionEqualToValue={(option, value) => option?._id === value?._id}
+                loading={loadingDistributors}
+                onInputChange={(event, newInputValue) => {
+                  searchDistributors(newInputValue);
+                }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Distributor"
+                    fullWidth
+                    InputProps={{
+                      ...params.InputProps,
+                      endAdornment: (
+                        <>
+                          {loadingDistributors ? <CircularProgress color="inherit" size={20} /> : null}
+                          {params.InputProps.endAdornment}
+                        </>
+                      ),
+                    }}
+                  />
+                )}
               />
             </Grid>
 
@@ -443,8 +540,7 @@ export default function AddWholesalePage() {
           </Grid>
         </Paper>
 
-        {/* Product List */}
-
+        {/* Product List - Rest of the code remains the same */}
         {form.productList.map((item, index) => (
           <Paper key={index} sx={{ p: 3 }}>
             <Stack spacing={2}>
@@ -452,17 +548,17 @@ export default function AddWholesalePage() {
                 value={item.selectedProduct || null}
                 options={productOptions}
                 isOptionEqualToValue={(option, value) =>
-                    option._id === value._id
+                  option._id === value._id
                 }
                 getOptionLabel={(option) => option?.name || ""}
                 onInputChange={(e, value) => searchProducts(value)}
                 onChange={(e, value) =>
-                    handleProductChange(index, value)
+                  handleProductChange(index, value)
                 }
                 renderInput={(params) => (
-                    <TextField {...params} label="Product" />
+                  <TextField {...params} label="Product" />
                 )}
-                />
+              />
 
               <Grid container spacing={2}>
                 <Grid item size={4}>
@@ -477,6 +573,7 @@ export default function AddWholesalePage() {
                         const updated = [
                           ...prev.productList,
                         ];
+                        updated[index].unit_price = (updated[index].selectedProduct?.satuan.find(s => s.unit._id === item.unitId)?.buying_price * value) || (updated[index].selectedProduct?.buying_price * value) || 0;
                         updated[index].quantity =
                           value;
                         return {
@@ -519,12 +616,12 @@ export default function AddWholesalePage() {
                     label="Price"
                     value={item.unit_price}
                     onChange={(e) => {
-                        const value = e.target.value;
-                        setForm((prev) => {
-                            const updated = [...prev.productList];
-                            updated[index].unit_price = value;
-                            return { ...prev, productList: updated };
-                        });
+                      const value = e.target.value;
+                      setForm((prev) => {
+                        const updated = [...prev.productList];
+                        updated[index].unit_price = value;
+                        return { ...prev, productList: updated };
+                      });
                     }}
                   />
                 </Grid>
@@ -546,6 +643,21 @@ export default function AddWholesalePage() {
                     spacing={2}
                     key={batchIndex}
                   >
+                    <Grid item size={11}>
+                      <TextField
+                        fullWidth
+                        label="No. Batch"
+                        value={batch.no_batch}
+                        onChange={(e) => {
+                        const value = e.target.value;
+                        setForm((prev) => {
+                          const updated = [...prev.productList];
+                          updated[index].batches[batchIndex].no_batch = value;
+                          return { ...prev, productList: updated };
+                        });
+                      }}
+                      />
+                    </Grid>
                     <Grid item size={4}>
                       <TextField
                         fullWidth
@@ -553,12 +665,12 @@ export default function AddWholesalePage() {
                         label="Batch Qty"
                         value={batch.quantity}
                         onChange={(e) => {
-                            const value = e.target.value;
-                            setForm((prev) => {
-                                const updated = [...prev.productList];
-                                updated[index].batches[batchIndex].quantity = value;
-                                return { ...prev, productList: updated };
-                            });
+                          const value = e.target.value;
+                          setForm((prev) => {
+                            const updated = [...prev.productList];
+                            updated[index].batches[batchIndex].quantity = value;
+                            return { ...prev, productList: updated };
+                          });
                         }}
                       />
                     </Grid>
@@ -584,12 +696,12 @@ export default function AddWholesalePage() {
                           batch.expired_date
                         }
                         onChange={(e) => {
-                            const value = e.target.value;
-                            setForm((prev) => {
-                                const updated = [...prev.productList];
-                                updated[index].batches[batchIndex].expired_date = value;
-                                return { ...prev, productList: updated };
-                            });
+                          const value = e.target.value;
+                          setForm((prev) => {
+                            const updated = [...prev.productList];
+                            updated[index].batches[batchIndex].expired_date = value;
+                            return { ...prev, productList: updated };
+                          });
                         }}
                       />
                     </Grid>
@@ -631,93 +743,93 @@ export default function AddWholesalePage() {
         </Button>
 
         <Grid container spacing={3}>
-                <Grid item size={12}>
-                    <Paper sx={{ p: 3 }}>
-                    <Typography variant="h6" mb={2} fontWeight={600}>
-                        Order Summary
-                    </Typography>
+          <Grid item size={12}>
+            <Paper sx={{ p: 3 }}>
+              <Typography variant="h6" mb={2} fontWeight={600}>
+                Order Summary
+              </Typography>
 
-                    <Stack spacing={1}>
-                        <Box display="flex" justifyContent="space-between">
-                            <Typography color="text.secondary">Subtotal</Typography>
-                            <Typography>{formatPrice(subtotal)}</Typography>
-                        </Box>
+              <Stack spacing={1}>
+                <Box display="flex" justifyContent="space-between">
+                  <Typography color="text.secondary">Subtotal</Typography>
+                  <Typography>{formatPrice(subtotal)}</Typography>
+                </Box>
 
-                        <Box display="flex" justifyContent="space-between">
-                            <Typography color="text.secondary" sx={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-                                Other Fees
-                            </Typography>
-                            <TextField
-                                label="Other Fees"
-                                type="number"
-                                value={form.otherFees}
-                                onChange={(e) => {
-                                    setForm((prev) => ({
-                                        ...prev,
-                                        otherFees: Number(e.target.value)
-                                    }));
-                                }}
-                            />
-                        </Box>
+                <Box display="flex" justifyContent="space-between">
+                  <Typography color="text.secondary" sx={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    Other Fees
+                  </Typography>
+                  <TextField
+                    label="Other Fees"
+                    type="number"
+                    value={form.otherFees}
+                    onChange={(e) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        otherFees: Number(e.target.value)
+                      }));
+                    }}
+                  />
+                </Box>
 
-                        <Box display="flex" justifyContent="space-between">
-                            <Typography color="text.secondary" sx={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-                                Discount
-                            </Typography>
-                            <TextField
-                                label="Discount"
-                                type="number"
-                                value={form.discount}
-                                onChange={(e) => {
-                                    setForm((prev) => ({
-                                        ...prev,
-                                        discount: Number(e.target.value)
-                                    }));
-                                }}
-                            />
-                        </Box>
-                    </Stack>
+                <Box display="flex" justifyContent="space-between">
+                  <Typography color="text.secondary" sx={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    Discount
+                  </Typography>
+                  <TextField
+                    label="Discount"
+                    type="number"
+                    value={form.discount}
+                    onChange={(e) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        discount: Number(e.target.value)
+                      }));
+                    }}
+                  />
+                </Box>
+              </Stack>
 
-                    <Stack spacing={1} mt={4}>
-                        <Box display="flex" justifyContent="space-between">
-                            <Typography fontWeight={700}>Grand Total</Typography>
-                            <Typography variant="h6" fontWeight={700}>
-                                {formatPrice(grandTotal)}
-                            </Typography>
-                        </Box>
-                        <Box display="flex" justifyContent="space-between">
-                            <Typography color="text.secondary" sx={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-                                Paid Amount
-                            </Typography>
-                            <TextField
-                                label="Paid Amount"
-                                type="number"
-                                value={form.paidAmount}
-                                onChange={(e) => {
-                                    setForm((prev) => ({
-                                        ...prev,
-                                        paidAmount: Number(e.target.value)
-                                    }));
-                                }}
-                            />
-                        </Box>
-                        <Box display="flex" justifyContent="space-between">
-                            <Typography fontWeight={700}>Not Paid Amount</Typography>
-                            <Typography variant="h6" fontWeight={700}>
-                                {formatPrice(notPaidAmount)}
-                            </Typography>
-                        </Box>
-                    </Stack>
-                    </Paper>
-                </Grid>
-            </Grid>
+              <Stack spacing={1} mt={4}>
+                <Box display="flex" justifyContent="space-between">
+                  <Typography fontWeight={700}>Grand Total</Typography>
+                  <Typography variant="h6" fontWeight={700}>
+                    {formatPrice(grandTotal)}
+                  </Typography>
+                </Box>
+                <Box display="flex" justifyContent="space-between">
+                  <Typography color="text.secondary" sx={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    Paid Amount
+                  </Typography>
+                  <TextField
+                    label="Paid Amount"
+                    type="number"
+                    value={form.paidAmount}
+                    onChange={(e) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        paidAmount: Number(e.target.value)
+                      }));
+                    }}
+                  />
+                </Box>
+                <Box display="flex" justifyContent="space-between">
+                  <Typography fontWeight={700}>Not Paid Amount</Typography>
+                  <Typography variant="h6" fontWeight={700}>
+                    {formatPrice(notPaidAmount)}
+                  </Typography>
+                </Box>
+              </Stack>
+            </Paper>
+          </Grid>
+        </Grid>
 
-            {/* Footer Buttons */}
-            <Box display="flex" justifyContent="flex-end" gap={2}>
-                <Button variant="contained" startIcon={<SaveIcon />} onClick={() => handleSave()}>
-                    Add Wholesale
-                </Button>
-            </Box>
+        {/* Footer Buttons */}
+        <Box display="flex" justifyContent="flex-end" gap={2}>
+          <Button variant="contained" startIcon={<SaveIcon />} onClick={() => handleSave()}>
+            Add Wholesale
+          </Button>
+        </Box>
       </Stack>
     </Box>
   );

@@ -253,45 +253,6 @@ export default function Login() {
               }}
             />
 
-            <Box
-              display="flex"
-              alignItems="center"
-              justifyContent="space-between"
-              mt={1}
-            >
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                    color="primary"
-                  />
-                }
-                label="Remember Me"
-                sx={{
-                  "& .MuiFormControlLabel-label": {
-                    fontSize: {
-                      xs: "0.85rem",
-                      sm: "0.95rem",
-                    },
-                  },
-                }}
-              />
-              <Typography
-                variant="body2"
-                color="primary"
-                sx={{
-                  cursor: "pointer",
-                  fontSize: {
-                    xs: "0.85rem",
-                    sm: "0.95rem",
-                  },
-                }}
-              >
-                Forgot Password?
-              </Typography>
-            </Box>
-
             <Button
               type="submit"
               fullWidth

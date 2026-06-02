@@ -21,9 +21,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import client from "../client";
 
 export default function DetailPage() {
-  const { id, store } = useParams();
+  const { id } = useParams();
   const navigate = useNavigate();
   const [form, setForm] = useState(null);
+  const [categories, setCategories] = useState([]);
   const [units, setUnits] = useState([]);
   const [apoteks, setApoteks] = useState([]);
   const token = localStorage.getItem("token");
@@ -32,36 +33,32 @@ export default function DetailPage() {
     try {
       const res = await client.get(`/getProductById?id=${id}`);
       const productData = res.data.product;
+      const stockValue = productData.stock_smallest_unit || 0;
 
-      const selectedStock = productData.stock_smallest_unit?.find(
-        (s) => s.apotek === store
-      );
-
-      const stockValue = selectedStock?.stock_smallest_unit || 0;
-
-      const selectedStockDetail = productData.stock_smallest_unit_detail?.find(
-        (sd) => sd.apotek === store
-      );
-
-      const stockDetailValue = selectedStockDetail?.batches || [];
-      console.log("Fetched product:", stockDetailValue);
+      const stockDetailValue = productData.stock_smallest_unit_detail.batches || [];
+      console.log("Fetched product:", productData.mass_per_smallest_unit_inMilligram);
 
       setForm({
         name: productData.name || "",
-        smallest_unit: productData.smallest_unit || "",
-        price_smallest_unit: productData.price || 0,
-        mass_per_smallest_unit_inGram: productData.mass_per_smallest_unit_inGram || 0,
+        sku: productData.sku || "",
+        category: productData.category,
+        smallest_unit: productData.smallest_unit._id || "",
+        selling_price: productData.selling_price || 0,
+        buying_price: productData.buying_price || 0,
+        margin: (((Number(productData.selling_price) - Number(productData.buying_price)) / Number(productData.buying_price)) * 100).toFixed(2),
+        mass_per_smallest_unit_inMilligram: productData.mass_per_smallest_unit_inMilligram || 0,
 
         unitMeasurements:
-            productData.satuan.map((item) => ({
-                satuan: item.unit, // ID of unit
-                conversion: item.conversion || 1,
-                price: item.price || 0,
-            })),
+          productData.satuan.map((item) => ({
+            satuan: item.unit._id, // ID of unit
+            conversion: item.conversion || 1,
+            margin: (((Number(item.selling_price) - Number(item.buying_price)) / Number(item.buying_price)) * 100).toFixed(2),
+            selling_price: item.selling_price || 0,
+            buying_price: item.buying_price || 0,
+          })),
 
         stock: Number(stockValue) || 0,
         stockDetails: stockDetailValue || [],
-        price: productData.price || 0,
       });
     } catch (error) {
       console.error("Failed to fetch product:", error);
@@ -70,20 +67,33 @@ export default function DetailPage() {
   };
 
   async function fetchApoteks() {
-      try {
-        const resApotek = await client.get("/getApotek?token=" + localStorage.getItem("token"));
-        setApoteks(resApotek.data.apotek);
-      } catch (err) {
-        console.error("Failed to load apoteks:", err);
-      }
+    try {
+      const resApotek = await client.get(`/getApotekUser`, {
+        headers: { Authorization: `${token}` },
+      });
+      setApoteks(resApotek.data.apotek);
+    } catch (err) {
+      console.error("Failed to load apoteks:", err);
     }
+  }
 
   useEffect(() => {
     fetchUnits();
     fetchProductbyId(id);
     fetchApoteks();
+    fetchCategories();
   }, [id]);
-  
+
+  const fetchCategories = async () => {
+    try {
+      const res = await client.get("/getCategories");
+      setCategories(res.data.category)
+    } catch (error) {
+      console.error("Failed to fetch units:", error);
+      alert("Failed to fetch units!");
+    }
+  };
+
   const fetchUnits = async () => {
     try {
       const res = await client.get("/getSatuan");
@@ -93,6 +103,55 @@ export default function DetailPage() {
       console.error("Failed to fetch units:", error);
       alert("Failed to fetch units!");
     }
+  };
+
+  const roundToNearest500 = (value) => {
+    return Math.ceil(value / 500) * 500;
+  };
+
+  // Helper function to calculate selling price from margin
+  const calculateSellingPrice = (buyingPrice, marginPercentage) => {
+    if (!buyingPrice || buyingPrice === 0) return 0;
+    if (!marginPercentage || marginPercentage === 0) return buyingPrice;
+    const rawPrice = buyingPrice + (buyingPrice * marginPercentage / 100);
+    return roundToNearest500(rawPrice);
+  };
+
+  // Helper function to calculate actual margin from rounded selling price
+  const calculateActualMargin = (buyingPrice, sellingPrice) => {
+    if (!buyingPrice || buyingPrice === 0 || !sellingPrice || sellingPrice === 0) return 0;
+    return Number(((sellingPrice - buyingPrice) / buyingPrice * 100).toFixed(2));
+  };
+
+  // Calculate main selling price
+  const handleCalculateMain = () => {
+    const buyingPrice = Number(form.buying_price) || 0;
+    const marginPercentage = Number(form.margin) || 0;
+    const newSellingPrice = calculateSellingPrice(buyingPrice, marginPercentage);
+    const actualMargin = calculateActualMargin(buyingPrice, newSellingPrice);
+
+    setForm({
+      ...form,
+      margin: actualMargin,
+      selling_price: newSellingPrice
+    });
+  };
+
+  // Calculate unit selling price
+  const handleCalculateUnit = (index) => {
+    const updated = [...form.unitMeasurements];
+    const buyingPrice = Number(updated[index].buying_price) || 0;
+    const marginPercentage = Number(updated[index].margin) || 0;
+    const newSellingPrice = calculateSellingPrice(buyingPrice, marginPercentage);
+    const actualMargin = calculateActualMargin(buyingPrice, newSellingPrice);
+
+    updated[index].margin = actualMargin;
+    updated[index].selling_price = newSellingPrice;
+
+    setForm({
+      ...form,
+      unitMeasurements: updated,
+    });
   };
 
   const handleChange = (field) => (event) => {
@@ -123,18 +182,23 @@ export default function DetailPage() {
       }
 
       const payload = {
-        apotek: store,
+        apotek: apoteks._id,
         name: form.name,
+        sku: form.sku,
+        category: form.category,
         stock_smallest_unit: Number(form.stock),
         smallest_unit: form.smallest_unit || "",
-        price_smallest_unit: form.price_smallest_unit || 0,
-        mass_per_smallest_unit_inGram: form.mass_per_smallest_unit_inGram || 0,
+        selling_price: form.selling_price || 0,
+        buying_price: form.buying_price || 0,
+        mass_per_smallest_unit_inMilligram: form.mass_per_smallest_unit_inMilligram || 0,
         satuan: form.unitMeasurements.map((item) => ({
           unit: item.satuan, // ID
           conversion: Number(item.conversion),
-          price: Number(item.price),
+          selling_price: Number(item.selling_price),
+          buying_price: Number(item.buying_price)
         })),
         batches: form.stockDetails.map((batch) => ({
+          no_batch: batch.no_batch,
           quantity: Number(batch.quantity),
           expired_date: batch.expired_date,
         })),
@@ -143,26 +207,34 @@ export default function DetailPage() {
       console.log("Payload to update:", payload);
 
       await client.put(`/updateProduct?id=${id}`, payload);
+      localStorage.setItem('product_updated', 'true');
       navigate(-1);
       alert("Product updated successfully!");
     } catch (error) {
-      console.error("Failed to update product:", error);
+      console.log("Failed to update product:", error);
       alert("Failed to update product!");
     }
   };
 
+  const cancel = () => {
+    localStorage.setItem('product_updated', 'true');
+    navigate(-1);
+  }
+
   const handleAddUnit = () => {
-      setForm((prev) => ({
-          ...prev,
-          unitMeasurements: [
-          ...(prev.unitMeasurements || []),
-          {
-              satuan: "",
-              conversion: 1,
-              mass: 0,
-          },
-          ],
-      }));
+    setForm((prev) => ({
+      ...prev,
+      unitMeasurements: [
+        ...(prev.unitMeasurements || []),
+        {
+          satuan: "",
+          conversion: 0,
+          selling_price: 0,
+          buying_price: 0,
+          margin: 0,
+        },
+      ],
+    }));
   };
 
   const handleRemoveUnit = (indexToRemove) => {
@@ -213,7 +285,7 @@ export default function DetailPage() {
 
   return (
     <Box sx={{ backgroundColor: "#f6f8f6", minHeight: "100vh", p: { xs: 2, md: 6 } }}>
-      
+
       {/* HEADER */}
       <Box
         mb={4}
@@ -232,7 +304,7 @@ export default function DetailPage() {
         </Box>
 
         <Stack direction="row" spacing={2}>
-          <Button variant="outlined" onClick={() => navigate(-1)}>Cancel</Button>
+          <Button variant="outlined" onClick={cancel}>Cancel</Button>
           <Button
             variant="contained"
             color="success"
@@ -253,7 +325,7 @@ export default function DetailPage() {
       >
         {/* LEFT COLUMN */}
         <Box flex={2} display="flex" flexDirection="column" gap={3}>
-          
+
           {/* GENERAL INFO */}
           <Card>
             <CardContent>
@@ -274,6 +346,19 @@ export default function DetailPage() {
                   value={form.sku}
                   onChange={handleChange("sku")}
                 />
+                <TextField
+                  select
+                  fullWidth
+                  label="Category"
+                  value={form.category}
+                  onChange={handleChange("category")}
+                >
+                  {categories.map((u) => (
+                    <MenuItem key={u._id} value={u._id}>
+                      {u.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
               </Stack>
             </CardContent>
           </Card>
@@ -292,50 +377,81 @@ export default function DetailPage() {
                 </Typography>
               </Box>
               <Grid
-                  container
-                  spacing={2}
-                  sx={{
-                    mb: 2,
-                    p: 2,
-                    border: "1px solid #e0e0e0",
-                    borderRadius: 2,
-                  }}
-                >
-                  <Grid item size={4} >
-                    <TextField
-                      select
-                      fullWidth
-                      label="Smallest Unit"
-                      value={form.smallest_unit}
-                      onChange={handleChange("smallest_unit")}
-                    >
-                      {units.map((u) => (
-                        <MenuItem key={u._id} value={u._id}>
-                          {u.name}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                  </Grid>
-
-                  <Grid item size={4}>
-                    <TextField
-                      fullWidth
-                      label="Price"
-                      type="number"
-                      value={form.price_smallest_unit}
-                      onChange={handleChange("price_smallest_unit")}
-                    />
-                  </Grid>
-                  <Grid item size={4}>
-                    <TextField
-                      fullWidth
-                      label="mass per unit (gram)"
-                      type="number"
-                      value={form.mass_per_smallest_unit_inGram}
-                      onChange={handleChange("mass_per_smallest_unit_inGram")}
-                    />
-                  </Grid>
+                container
+                spacing={2}
+                sx={{
+                  mb: 2,
+                  p: 2,
+                  border: "1px solid #e0e0e0",
+                  borderRadius: 2,
+                }}
+              >
+                <Grid item size={6} >
+                  <TextField
+                    select
+                    fullWidth
+                    label="Smallest Unit"
+                    value={form.smallest_unit}
+                    onChange={handleChange("smallest_unit")}
+                  >
+                    {units.map((u) => (
+                      <MenuItem key={u._id} value={u._id}>
+                        {u.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                 </Grid>
+                <Grid item size={6}>
+                  <TextField
+                    fullWidth
+                    label="mass per unit (Milligram)"
+                    type="number"
+                    value={form.mass_per_smallest_unit_inMilligram}
+                    onChange={handleChange("mass_per_smallest_unit_inMilligram")}
+                  />
+                </Grid>
+                <Grid item size={4}>
+                  <TextField
+                    fullWidth
+                    label="Buying Price"
+                    type="number"
+                    value={form.buying_price}
+                    onChange={handleChange("buying_price")}
+                  />
+                </Grid>
+                <Grid item size={3}>
+                  <TextField
+                    fullWidth
+                    label="Margin"
+                    type="number"
+                    value={form.margin}
+                    onChange={handleChange("margin")}
+                    InputProps={{
+                      endAdornment: <InputAdornment position="end">%</InputAdornment>
+                    }}
+                  />
+                </Grid>
+                <Grid item size={4}>
+                  <TextField
+                    fullWidth
+                    label="Selling Price"
+                    type="number"
+                    value={form.selling_price}
+                    disabled
+                  />
+                </Grid>
+                <Grid item size={1}>
+                  <Button
+                    fullWidth
+                    variant="contained"
+                    color="primary"
+                    onClick={handleCalculateMain}
+                    sx={{ height: '56px' }}
+                  >
+                    Calc
+                  </Button>
+                </Grid>
+              </Grid>
               <Box
                 display="flex"
                 justifyContent="space-between"
@@ -361,7 +477,7 @@ export default function DetailPage() {
                     position: "relative",
                   }}
                 >
-                  <Grid item size={4} >
+                  <Grid item size={6} >
                     <TextField
                       select
                       fullWidth
@@ -377,7 +493,7 @@ export default function DetailPage() {
                     </TextField>
                   </Grid>
 
-                  <Grid item size={3}>
+                  <Grid item size={5}>
                     <TextField
                       fullWidth
                       label="Conversion Value"
@@ -386,24 +502,57 @@ export default function DetailPage() {
                       onChange={handleUnitChange(index, "conversion")}
                     />
                   </Grid>
-                  <Grid item size={4}>
-                    <TextField
-                      fullWidth
-                      label="Price"
-                      type="number"
-                      value={unit.price}
-                      onChange={handleUnitChange(index, "price")}
-                    />
-                  </Grid>
                   <Grid item size={1} sx={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <IconButton
                       color="error"
                       size="small"
                       onClick={() => handleRemoveUnit(index)}
-                      
+
                     >
                       <MinusIcon />
                     </IconButton>
+                  </Grid>
+                  <Grid item size={4}>
+                    <TextField
+                      fullWidth
+                      label="Buying Price"
+                      type="number"
+                      value={unit.buying_price}
+                      onChange={handleUnitChange(index, "buying_price")}
+                    />
+                  </Grid>
+                  <Grid item size={3}>
+                    <TextField
+                      fullWidth
+                      label="Margin"
+                      type="number"
+                      value={unit.margin}
+                      onChange={handleUnitChange(index, "margin")}
+                      InputProps={{
+                        endAdornment: <InputAdornment position="end">%</InputAdornment>
+                      }}
+                    />
+                  </Grid>
+                  <Grid item size={4}>
+                    <TextField
+                      fullWidth
+                      label="Selling Price"
+                      type="number"
+                      value={unit.selling_price}
+                      disabled
+                    />
+                  </Grid>
+                  <Grid item size={1}>
+                    <Button
+                      fullWidth
+                      variant="contained"
+                      color="primary"
+                      size="small"
+                      onClick={() => handleCalculateUnit(index)}
+                      sx={{ height: '56px' }}
+                    >
+                      Calc
+                    </Button>
                   </Grid>
                 </Grid>
               ))}
@@ -415,12 +564,12 @@ export default function DetailPage() {
 
         {/* RIGHT COLUMN */}
         <Box flex={1} display="flex" flexDirection="column" gap={3}>
-          
+
           {/* STOCK MANAGEMENT */}
           <Card>
             <CardContent>
               <Typography variant="h6" fontWeight={700} mb={2}>
-                Stock Management {apoteks.find(a => a._id === store)?.name || "Unknown"}
+                Stock Management {apoteks.name || "Unknown"}
               </Typography>
 
               <Grid
@@ -440,7 +589,7 @@ export default function DetailPage() {
                     label="Update Stock"
                     value={form.stock}
                     onChange={handleChange("stock")}
-                   
+
                   />
                 </Grid>
                 <Grid item size={4}>
@@ -450,7 +599,7 @@ export default function DetailPage() {
                     }
                   </Typography>
                 </Grid>
-                  
+
               </Grid>
             </CardContent>
           </Card>
@@ -485,7 +634,23 @@ export default function DetailPage() {
                   sx={{ p: 2, mb: 2, position: "relative" }}
                 >
                   <Grid container spacing={2} alignItems="center">
-                    <Grid item size={5}>
+                    <Grid item size={11}>
+                      <TextField
+                        fullWidth
+                        label="No. Batch"
+                        value={batch.no_batch}
+                        onChange={handleBatchChange(index, "no_batch")}
+                      />
+                    </Grid>
+                    <Grid item size={1} display="flex" justifyContent="center">
+                      <IconButton
+                        color="error"
+                        onClick={() => handleRemoveBatch(index)}
+                      >
+                        <MinusIcon />
+                      </IconButton>
+                    </Grid>
+                    <Grid item size={6}>
                       <TextField
                         fullWidth
                         type="number"
@@ -508,15 +673,6 @@ export default function DetailPage() {
                         }
                         onChange={handleBatchChange(index, "expired_date")}
                       />
-                    </Grid>
-
-                    <Grid item size={1} display="flex" justifyContent="center">
-                      <IconButton
-                        color="error"
-                        onClick={() => handleRemoveBatch(index)}
-                      >
-                        <MinusIcon />
-                      </IconButton>
                     </Grid>
                   </Grid>
                 </Paper>

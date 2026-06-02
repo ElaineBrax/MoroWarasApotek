@@ -18,6 +18,11 @@ import ModeKasir from "./pages/modeKasir";
 import SalesPage from "./pages/salesPage"
 import SalesNoResep from "./pages/salesNoResep";
 import DistributorPage from "./pages/distributor"
+import AppointmentPage from "./pages/appointment"
+import AddPatient from "./pages/addPatient";
+import PatientVisit from "./pages/patientVisit";
+import SalesResep from "./pages/salesResep";
+import TransactionHistory from "./pages/salesReport";
 
 const router = createBrowserRouter([
   {
@@ -35,21 +40,26 @@ const router = createBrowserRouter([
       { path: "/", element: <Home /> },
       { path: "/Users", element: <Users /> },
       { path: "/Inventory", element: <InventoryPage /> },
-      { path: "/Inventory/addInventory/:store", element: <AddInventoryPage /> },
-      { path: "/Inventory/Detail/:id/:store", element: <DetailPage /> },
+      { path: "/Inventory/addInventory", element: <AddInventoryPage /> },
+      { path: "/Inventory/Detail/:id", element: <DetailPage /> },
       { path: "/MenuAndRoles", element: <MenuRoleManager /> },
       { path: "/WholesaleTransactions", element: <WholesalePage /> },
       { path: "/WholesaleTransactions/AddWholesale", element: <AddWholesalePage /> },
       { path: "/WholesaleTransactions/Detail/:id", element: <DetailWholesalePage /> },
       { path: "/CashierMode", element: <ModeKasir />},
-      { path: "/Distributors", element: <DistributorPage />}
+      { path: "/Distributors", element: <DistributorPage />},
+      { path: "/Appointment", element: <AppointmentPage />},   
+      { path: "/AddPatient", element: <AddPatient /> },
+      { path: "/PatientVisit", element: <PatientVisit /> },
+      { path: "/TransactionHistory", element: <TransactionHistory /> }
     ],
   },
   {
     path: "/POS",
     element: <SalesPage />,
     children: [
-      {path: "/POS/NonResep", element: <SalesNoResep />}
+      {path: "/POS/NonResep", element: <SalesNoResep />},
+      {path: "/POS/Resep", element: <SalesResep />}
     ],
   },
 ]);

@@ -17,6 +17,11 @@ import {
   TextField,
   Pagination,
   PaginationItem,
+  TableContainer,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
 } from "@mui/material";
 
 import AddIcon from "@mui/icons-material/Add";
@@ -56,23 +61,6 @@ export default function UserManagement() {
       setLoading(false);
     }
   };
-
-  const headers = [
-    { label: "Name", value: "name" },
-    { label: "Username", value: "username" },
-    { label: "Email", value: "email" },
-    { label: "Apotek", value: "apotek" },
-    { label: "Role", value: "role" },
-    {
-      label: "Action",
-      value: "action",
-      render: (row) => (
-        <IconButton color="error" onClick={() => handleDelete(row._id)}>
-          <Delete />
-        </IconButton>
-      )
-    }
-  ];
 
   const checkToken = async () => {
     if (!token) {
@@ -195,7 +183,37 @@ export default function UserManagement() {
           </Box>
 
           <Paper elevation={3} sx={{ borderRadius: 3 }}>
-            <DynamicTable headers={headers} data={filteredUsers} />
+            {/* <DynamicTable headers={headers} data={filteredUsers} /> */}
+            <TableContainer>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                      <TableCell align="center">Name</TableCell>
+                      <TableCell align="center">Username</TableCell>
+                      <TableCell align="center">Email</TableCell>
+                      <TableCell align="center">Role</TableCell>
+                      <TableCell align="center">Apotek</TableCell>
+                      <TableCell align="center">Action</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredUsers.map((row) => (
+                    <TableRow key={row._id} hover>
+                      <TableCell align="center">{row.name}</TableCell>
+                      <TableCell align="center">{row.username}</TableCell>
+                      <TableCell align="center">{row.email}</TableCell>
+                      <TableCell align="center">{row.role.name}</TableCell>
+                      <TableCell align="center">{row.apotek.name}</TableCell>
+                      <TableCell align="center">
+                        <IconButton color="error" onClick={() => handleDelete(row._id)}>
+                          <Delete />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
             <Box
               sx={{
                 display: "flex",

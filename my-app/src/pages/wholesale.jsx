@@ -239,7 +239,7 @@ export default function WholesaleActivities() {
                             month: "2-digit",
                             year: "numeric",
                         })}</TableCell>
-                        <TableCell align="center">{row.distributor}</TableCell>
+                        <TableCell align="center">{row.distributor.name}</TableCell>
                         <TableCell align="center" sx={{ fontWeight: 600 }}>
                         {formatPrice(row.amount)}
                         </TableCell>

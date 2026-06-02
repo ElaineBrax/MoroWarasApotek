@@ -29,6 +29,7 @@ import {
   Close,
   Print,
   Save,
+  Money,
 } from "@mui/icons-material";
 import client from "../client";
 
@@ -67,7 +68,6 @@ export default function PosTerminal() {
         let cancelled = false;
         setLoading(true);
     
-        fetchProducts(0, rowsPerPage, search);
         fetchApotekUser();
         fetchUserData();
     
@@ -77,8 +77,10 @@ export default function PosTerminal() {
     }, []);
 
     useEffect(() => {
-        fetchProducts(0, rowsPerPage, search);
-    }, [search]);
+        if (store) {
+            fetchProducts(0, rowsPerPage, search);
+        }
+    }, [store, search]);
 
     useEffect(() => {
         if (store) {
@@ -87,13 +89,13 @@ export default function PosTerminal() {
     }, [store]);
 
     const fetchProducts = async (start, limit, search) => {
+        console.log("Fetching products with params:", store );
         try {
             const resProduct = await client.get(
-                `/getProduct?start=${start}&limit=${limit}&search=${search}`,
+                `/getProductsNonLimited?start=${start}&limit=${limit}&search=${search}&apotekId=${store._id}`,
                 {
                     headers: {
                         Authorization: `${token}`,
-                        menuname: "Inventory"
                     }
                 }
             );
@@ -115,13 +117,12 @@ export default function PosTerminal() {
                 headers: { Authorization: `${token}` },
             });
             // resApotek.data.apotek contains the apotek ID string
-            console.log("anjing" + resApotek.data.apotek)
             setStore(resApotek.data.apotek);
             
             // Fetch apotek details if needed
             if (resApotek.data.apotek) {
                 console.log("test")
-                fetchApotekDetails(resApotek.data.apotek);
+                fetchApotekDetails(resApotek.data.apotek._id);
             }
         } catch (error) {
             console.error("Failed to fetch apotek:", error);
@@ -135,6 +136,7 @@ export default function PosTerminal() {
                 headers: { Authorization: `${token}` },
             });
             setStoreData(res.data.apotek);
+            console.log("Apotek details:", res.data.apotek);
         } catch (error) {
             console.error("Failed to fetch apotek details:", error);
         }
@@ -155,7 +157,7 @@ export default function PosTerminal() {
     const fetchPendingOrders = async () => {
         try {
             const response = await client.get(`/getPendingOrders`, {
-                params: { apotek: store },
+                params: { apotek: store._id },
                 headers: { Authorization: `${token}` },
             });
             setPendingOrders(response.data.orders || []);
@@ -185,7 +187,7 @@ export default function PosTerminal() {
             unitOptions.push({
                 _id: smallest_unit._id,
                 name: smallest_unit.name,
-                unit_price: product.price,
+                unit_selling_price: product.selling_price,
                 conversion: 1 // Base conversion
             });
             
@@ -195,7 +197,7 @@ export default function PosTerminal() {
                     unitOptions.push({
                         _id: unit.unit._id,
                         name: unit.unit.name,
-                        unit_price: unit.price,
+                        unit_selling_price: unit.selling_price,
                         conversion: unit.conversion
                     });
                 });
@@ -208,8 +210,8 @@ export default function PosTerminal() {
                 unitOptions: unitOptions,
                 unitChosen: smallest_unit._id,
                 unitName: smallest_unit.name,
-                price: product.price,
-                total_price: product.price,
+                price: product.selling_price,
+                total_price: product.selling_price,
             };
 
             setCart([
@@ -232,7 +234,7 @@ export default function PosTerminal() {
                 return {
                     ...item,
                     quantity: newQuantity,
-                    total_price: Number(selectedUnit.unit_price) * newQuantity
+                    total_price: Number(selectedUnit.unit_selling_price) * newQuantity
                 };
             }
             return item;
@@ -254,14 +256,32 @@ export default function PosTerminal() {
                     unitChosen: unitId,
                     unitName: selectedUnit.name,
                     quantity: 1,
-                    price: selectedUnit.unit_price,
-                    total_price: selectedUnit.unit_price
+                    price: selectedUnit.unit_selling_price,
+                    total_price: selectedUnit.unit_selling_price
                 };
             }
             return item;
         });
         setCart(updatedCart);
     }
+
+    // Add this function to refresh products
+const refreshProducts = async () => {
+  try {
+    const resProduct = await client.get(
+      `/getProductsNonLimited?start=${page}&limit=${rowsPerPage}&search=${search}&apotekId=${store._id}`,
+      {
+        headers: {
+          Authorization: `${token}`,
+          menuname: "Inventory"
+        }
+      }
+    );
+    setProducts(resProduct.data.products);
+  } catch (error) {
+    console.error("Failed to refresh products:", error);
+  }
+};
 
     // Calculate cart totals
     const calculateSubtotal = () => {
@@ -300,57 +320,144 @@ export default function PosTerminal() {
     };
 
     // Print receipt function - SINGLE RELIABLE METHOD using iframe
-    const printReceipt = (transaction) => {
-        try {
-            // Create an invisible iframe
-            const iframe = document.createElement('iframe');
-            iframe.style.position = 'absolute';
-            iframe.style.width = '0';
-            iframe.style.height = '0';
-            iframe.style.border = 'none';
-            iframe.style.visibility = 'hidden';
-            
-            document.body.appendChild(iframe);
-            
-            // Generate receipt HTML
-            const receiptContent = generateReceiptHTML(transaction);
-            
-            // Write to iframe
-            const iframeDoc = iframe.contentWindow.document;
-            iframeDoc.open();
-            iframeDoc.write(receiptContent);
-            iframeDoc.close();
-            
-            // Focus and print
-            iframe.contentWindow.focus();
-            setTimeout(() => {
-                try {
-                    iframe.contentWindow.print();
-                } catch (printError) {
-                    console.error('Print failed:', printError);
-                    alert('Print failed. You can save the receipt from the new window.');
-                    // Fallback: open in new tab
-                    const newTab = window.open('about:blank', '_blank');
-                    if (newTab) {
-                        newTab.document.write(receiptContent);
-                        newTab.document.close();
-                    }
-                } finally {
-                    // Remove iframe after printing
-                    setTimeout(() => {
-                        document.body.removeChild(iframe);
-                    }, 1000);
-                }
-            }, 250);
-            
-        } catch (error) {
-            console.error('Error printing receipt:', error);
-            alert('Unable to print receipt. Please check your browser settings.');
+const printReceipt = (transaction) => {
+    try {
+        // Try using WebUSB or direct printing if available
+        if (window.printDirect) {
+            // For Electron or custom browsers with printDirect API
+            printDirect(transaction);
+            return;
         }
-    };
 
-// Generate receipt HTML - separate function
-// Generate receipt HTML - separate function
+        // Create an invisible iframe
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'absolute';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = 'none';
+        iframe.style.visibility = 'hidden';
+        
+        document.body.appendChild(iframe);
+        
+        // Generate receipt HTML
+        const receiptContent = generateReceiptHTML(transaction);
+        
+        // Write to iframe
+        const iframeDoc = iframe.contentWindow.document;
+        iframeDoc.open();
+        iframeDoc.write(receiptContent);
+        iframeDoc.close();
+        
+        // Focus and print with silent mode if possible
+        iframe.contentWindow.focus();
+        
+        // Try different print methods
+        setTimeout(() => {
+            try {
+                if (iframe.contentWindow.chrome && iframe.contentWindow.chrome.print) {
+                    iframe.contentWindow.chrome.print();
+                }
+                
+            } catch (printError) {
+                console.error('Print failed:', printError);
+                
+                // Fallback to silent printing if available
+                if (window.thermalPrinter) {
+                    thermalPrinter.print(receiptContent);
+                } else {
+                    // Show simplified dialog with instructions
+                    showSimplePrintDialog(receiptContent);
+                }
+            } finally {
+                // Remove iframe after printing
+                setTimeout(() => {
+                    if (iframe.parentNode) {
+                        document.body.removeChild(iframe);
+                    }
+                }, 1000);
+            }
+        }, 250);
+        
+    } catch (error) {
+        console.error('Error printing receipt:', error);
+        showSimplePrintDialog(generateReceiptHTML(transaction));
+    }
+};
+
+// Simplified print dialog that bypasses browser print UI
+const showSimplePrintDialog = (receiptContent) => {
+    // Create a modal with print instructions
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+    `;
+    
+    const dialog = document.createElement('div');
+    dialog.style.cssText = `
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        max-width: 400px;
+        text-align: center;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    `;
+    
+    dialog.innerHTML = `
+        <h3 style="margin-top:0;">Print Receipt</h3>
+        <p>Click the button below to print. The receipt will open in a new window.</p>
+        <p style="font-size:12px; color:#666;">
+            Note: The browser's print dialog may show "P..." or other information.<br>
+            This is normal and won't appear on the actual receipt.
+        </p>
+        <div style="display: flex; gap: 10px; justify-content: center; margin-top: 20px;">
+            <button onclick="window.open().document.write(\`${receiptContent.replace(/`/g, '\\`')}\`).print(); this.closest('.print-modal').remove();" 
+                    style="padding: 10px 20px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                Print Receipt
+            </button>
+            <button onclick="this.closest('.print-modal').remove()" 
+                    style="padding: 10px 20px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                Cancel
+            </button>
+        </div>
+    `;
+    
+    modal.className = 'print-modal';
+    modal.appendChild(dialog);
+    document.body.appendChild(modal);
+};
+
+// For Electron or custom applications
+const printDirect = (transaction) => {
+    const receiptContent = generateReceiptHTML(transaction);
+    
+    // If using Electron
+    if (window.require) {
+        try {
+            const { ipcRenderer } = window.require('electron');
+            ipcRenderer.send('print-receipt', receiptContent);
+        } catch (e) {
+            console.error('Electron print failed:', e);
+            showSimplePrintDialog(receiptContent);
+        }
+    }
+    // If using TSPL/TSPL2 printer commands
+    else if (window.usbPrinter) {
+        window.usbPrinter.print(receiptContent);
+    }
+    else {
+        showSimplePrintDialog(receiptContent);
+    }
+};
+
 const generateReceiptHTML = (transaction) => {
     return `
         <!DOCTYPE html>
@@ -359,30 +466,71 @@ const generateReceiptHTML = (transaction) => {
             <title>Payment Receipt</title>
             <style>
                 @page {
-                    size: 57mm 200mm; /* 57mm width, height auto to fit content */
+                    size: 58mm auto;
                     margin: 0;
                     padding: 0;
                 }
                 
                 body {
-                    font-family: 'Courier New', monospace;
-                    width: 53mm; /* Fit within 57mm with margins */
-                    margin: 0 auto;
-                    padding: 2mm;
+                    font-family: system-ui;
+                    width: 56mm;
+                    margin: auto;
+                    padding: 2mm 1mm 2mm 1mm;
                     box-sizing: border-box;
                     font-size: 9pt;
                     line-height: 1.3;
                     background: white;
+                    overflow-x: hidden;
+                }
+                
+                /* Ensure all content stays within bounds */
+                * {
+                    max-width: 100%;
+                    box-sizing: border-box;
+                    word-wrap: break-word;
+                }
+                
+                @media print {
+                    @page {
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        border: 0 !important;
+                        size: 58mm auto !important;
+                    }
+                    
+                    html, body {
+                        margin: 0 !important;
+                        padding: 2mm 1mm 2mm 1mm !important; /* Match body padding */
+                        border: 0 !important;
+                        width: 58mm !important;
+                        min-width: 56mm !important;
+                        max-width: 56mm !important;
+                    }
+                    
+                    * {
+                        -webkit-print-color-adjust: exact;
+                        print-color-adjust: exact;
+                    }
+                    
+                    body::before,
+                    body::after,
+                    html::before,
+                    html::after {
+                        display: none !important;
+                        content: none !important;
+                    }
                 }
                 
                 /* Center all text by default */
                 .header, .license-info, .footer {
                     text-align: center;
+                    width: 100%;
                 }
                 
                 /* Left align for transaction details */
                 .transaction-info, .items, .summary {
                     text-align: left;
+                    width: 100%;
                 }
                 
                 .store-name {
@@ -390,12 +538,15 @@ const generateReceiptHTML = (transaction) => {
                     font-weight: bold;
                     margin: 0 0 1mm 0;
                     text-align: center;
+                    word-wrap: break-word;
                 }
                 
                 .store-address {
-                    font-size: 8pt;
+                    font-size: 9pt;
                     margin: 0.5mm 0;
                     text-align: center;
+                    word-wrap: break-word;
+                    color: #000;
                 }
                 
                 .license-info {
@@ -403,6 +554,7 @@ const generateReceiptHTML = (transaction) => {
                     border-bottom: 1px dashed #000;
                     padding-bottom: 1mm;
                     font-size: 8pt;
+                    color: #000;
                 }
                 
                 .license-info p {
@@ -418,10 +570,20 @@ const generateReceiptHTML = (transaction) => {
                     margin: 0.5mm 0;
                     display: flex;
                     justify-content: space-between;
+                    width: 100%;
                 }
                 
                 .transaction-info span.label {
                     font-weight: bold;
+                    flex-shrink: 0;
+                    margin-right: 2mm;
+                }
+                
+                .transaction-info span:last-child {
+                    text-align: right;
+                    flex: 1;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
                 }
                 
                 .status {
@@ -437,22 +599,45 @@ const generateReceiptHTML = (transaction) => {
                 .item {
                     margin-bottom: 1.5mm;
                     border-bottom: 1px dotted #ccc;
-                    padding-bottom: 0.5mm;
+                    padding: 0.5mm 0;
                 }
                 
                 .item-header {
                     display: flex;
                     justify-content: space-between;
-                    font-weight: bold;
                     font-size: 9pt;
+                    width: 100%;
+                    gap: 2mm; /* Add gap between product name and price */
+                }
+                
+                .item-header span:first-child {
+                    flex: 1;
+                    word-wrap: break-word;
+                    white-space: normal; /* Allow text to wrap */
+                    overflow: visible;
+                    text-overflow: clip;
+                    line-height: 1.4;
+                }
+                
+                .item-header span:last-child {
+                    flex-shrink: 0;
+                    white-space: nowrap; /* Keep price on one line */
+                    text-align: right;
                 }
                 
                 .item-details {
                     display: flex;
                     justify-content: space-between;
                     font-size: 7pt;
-                    color: #555;
+                    color: #000;
                     margin-top: 0.5mm;
+                    width: 100%;
+                }
+                
+                .item-details span:first-child {
+                    word-wrap: break-word;
+                    white-space: normal;
+                    flex: 1;
                 }
                 
                 .summary {
@@ -465,13 +650,24 @@ const generateReceiptHTML = (transaction) => {
                 .summary-row {
                     display: flex;
                     justify-content: space-between;
-                    font-size: 8pt;
+                    font-size: 9pt;
                     margin-bottom: 0.5mm;
+                    width: 100%;
+                    color: #000;
+                }
+                
+                .summary-row span:first-child {
+                    flex-shrink: 0;
+                    margin-right: 2mm;
+                }
+                
+                .summary-row span:last-child {
+                    text-align: right;
                 }
                 
                 .total-row {
                     font-weight: bold;
-                    font-size: 10pt;
+                    font-size: 9pt;
                     margin-top: 0.5mm;
                     padding-top: 0.5mm;
                     border-top: 1px dashed #000;
@@ -479,7 +675,7 @@ const generateReceiptHTML = (transaction) => {
                 
                 .footer {
                     text-align: center;
-                    font-size: 8pt;
+                    font-size: 9pt;
                     margin-top: 2mm;
                 }
                 
@@ -490,13 +686,14 @@ const generateReceiptHTML = (transaction) => {
                 }
                 
                 .small-text {
-                    font-size: 6pt;
+                    font-size: 7pt;
                 }
                 
                 hr {
-                    margin: 1mm 0;
+                    margin: 1mm auto;
                     border: none;
                     border-top: 1px dashed #000;
+                    width: 95%; /* Slightly wider */
                 }
                 
                 hr.centered {
@@ -505,126 +702,131 @@ const generateReceiptHTML = (transaction) => {
                     margin-right: auto;
                 }
                 
-                /* Fix for transaction number line break */
                 .no-wrap {
                     white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    max-width: 32mm;
+                    display: inline-block;
                 }
                 
-                @media print {
-                    body {
-                        width: 53mm;
-                        margin: 0 auto;
-                        padding: 2mm;
-                    }
-                    
-                    @page {
-                        size: 57mm auto;
-                        margin: 0;
-                    }
+                .transaction-info p,
+                .item-header,
+                .summary-row {
+                    width: 100%;
+                    box-sizing: border-box;
+                }
+                
+                /* Shift content slightly to the left */
+                .receipt-content {
+                    width: 100%;
+                    position: relative;
+                    left: -2mm; /* Shift left by 1mm */
+                }
+
+                /* Handle long product names with wrapping */
+                .product-name {
+                    word-wrap: break-word;
+                    white-space: normal;
                 }
             </style>
         </head>
         <body>
-            <div class="header">
-                <div class="store-name">${storeData?.name || 'Apotek'}</div>
-                <div class="store-address">${storeData?.address || ''}</div>
-                <div class="store-address">Telp: ${storeData?.phone || ''}</div>
-            </div>
+            <div class="receipt-content">
+                <div class="header">
+                    <div class="store-name">${storeData?.name || 'Apotek'}</div>
+                    <div class="store-address">${storeData?.address || ''}</div>
+                    <div class="store-address">Telp: ${storeData?.phone || ''}</div>
+                </div>
 
-            <hr class="centered">
+                <hr class="centered">
 
-            <div class="license-info">
-                <div><strong>${storeData?.SIPA || ''}</strong></div>
-                <div>${storeData?.izin_apotek || ''}</div>
-            </div>
+                <div class="license-info">
+                    <div><strong>${storeData?.SIPA || ''}</strong></div>
+                    <div>${storeData?.izin_apotek || ''}</div>
+                </div>
 
-            <div class="transaction-info">
-                <p>
-                    <span class="label">No. Trans:</span>
-                    <span class="no-wrap">${transaction?.transactionNumber || 'TRX-' + Date.now()}</span>
-                </p>
-                <p>
-                    <span class="label">Tanggal:</span>
-                    <span>${new Date().toLocaleString('id-ID')}</span>
-                </p>
-                <p>
-                    <span class="label">Kasir:</span>
-                    <span>${userData?.name || 'Admin'}</span>
-                </p>
-                <p>
-                    <span class="label">Customer:</span>
-                    <span>${transaction?.customerName || customerName || 'Guest'}</span>
-                </p>
-                <p>
-                    <span class="label">Status:</span>
-                    <span class="status">${getStatusLabel(transaction.paymentStatus)}</span>
-                </p>
-            </div>
+                <div class="transaction-info">
+                    <p>
+                        <span class="label">No. Trans:</span>
+                        <span class="no-wrap">${transaction?.transactionNumber || 'TRX-' + Date.now()}</span>
+                    </p>
+                    <p>
+                        <span class="label">Tanggal:</span>
+                        <span>${new Date().toLocaleString('id-ID')}</span>
+                    </p>
+                    <p>
+                        <span class="label">Kasir:</span>
+                        <span>${userData?.name || 'Admin'}</span>
+                    </p>
+                    <p>
+                        <span class="label">Customer:</span>
+                        <span>${transaction?.customerName || customerName || 'Guest'}</span>
+                    </p>
+                    <p>
+                        <span class="label">Status:</span>
+                        <span class="status">${getStatusLabel(transaction.paymentStatus)}</span>
+                    </p>
+                </div>
 
-            <hr class="centered">
+                <hr class="centered">
 
-            <div class="items">
-                ${transaction.items.map(item => `
-                    <div class="item">
-                        <div class="item-header">
-                            <span>${item.productName}</span>
-                            <span>${formatRupiah(item.total_price)}</span>
+                <div class="items">
+                    ${transaction.items.map(item => `
+                        <div class="item">
+                            <div class="item-header">
+                                <span class="product-name">${item.productName}</span>
+                                <span>${formatRupiah(item.total_price)}</span>
+                            </div>
+                            <div class="item-details">
+                                <span>${item.quantity} x ${formatRupiah(item.price)} (${item.unitName})</span>
+                            </div>
                         </div>
-                        <div class="item-details">
-                            <span>${item.quantity} x ${formatRupiah(item.price)} (${item.unitName})</span>
-                        </div>
+                    `).join('')}
+                </div>
+
+                <div class="summary">
+                    <div class="summary-row">
+                        <span>Subtotal:</span>
+                        <span>${formatRupiah(Number(transaction.subtotal))}</span>
                     </div>
-                `).join('')}
-            </div>
+                    <div class="summary-row">
+                        <span>Tuslah:</span>
+                        <span>${formatRupiah(Number(transaction.tuslah))}</span>
+                    </div>
+                    <div class="summary-row total-row">
+                        <span>Total:</span>
+                        <span>${formatRupiah(Number(transaction.total))}</span>
+                    </div>
+                    <div class="summary-row">
+                        <span>Tunai:</span>
+                        <span>${formatRupiah(Number(transaction.paymentAmount))}</span>
+                    </div>
+                    <div class="summary-row">
+                        <span>Kembali:</span>
+                        <span>${formatRupiah(Number(transaction.changeAmount))}</span>
+                    </div>
+                </div>
 
+                <div class="footer">
+                    <div class="thank-you">Terima Kasih</div>
+                    <div>Semoga Lekas Sembuh</div>
+                    <div class="small-text">Barang yang sudah dibeli</div>
+                    <div class="small-text">tidak dapat dikembalikan</div>
+                </div>
 
-            <div class="summary">
-                <div class="summary-row">
-                    <span>Subtotal:</span>
-                    <span>${formatRupiah(Number(transaction.subtotal))}</span>
-                </div>
-                <div class="summary-row">
-                    <span>Tuslah:</span>
-                    <span>${formatRupiah(Number(transaction.tuslah))}</span>
-                </div>
-                <div class="summary-row total-row">
-                    <span>Total:</span>
-                    <span>${formatRupiah(Number(transaction.total))}</span>
-                </div>
-                <div class="summary-row">
-                    <span>Tunai:</span>
-                    <span>${formatRupiah(Number(transaction.paymentAmount))}</span>
-                </div>
-                <div class="summary-row">
-                    <span>Kembali:</span>
-                    <span>${formatRupiah(Number(transaction.changeAmount))}</span>
-                </div>
-            </div>
-
-            <div class="footer">
-                <div class="thank-you">Terima Kasih</div>
-                <div>Semoga Lekas Sembuh</div>
-                <div class="small-text">Barang yang sudah dibeli</div>
-                <div class="small-text">tidak dapat dikembalikan</div>
+                <hr class="centered">
             </div>
 
             <script>
-                // Force print dialog to open with correct settings
                 window.onload = function() {
                     setTimeout(function() {
-                        // Override any default print settings
-                        const style = document.createElement('style');
-                        style.innerHTML = '@page { size: 57mm auto; margin: 0; }';
-                        document.head.appendChild(style);
-                        
                         window.print();
+                        setTimeout(function() {
+                            window.close();
+                        }, 500);
                     }, 300);
                 };
-                
-                // Prevent any extra pages
-                window.matchMedia('print').addListener(function() {
-                    window.focus();
-                });
             </script>
         </body>
         </html>
@@ -738,6 +940,7 @@ const generateReceiptHTML = (transaction) => {
                     : "Order saved as pending. Customer can pay later.");
             }, 2000);
 
+            refreshProducts(); // Refresh products to update stock after pending order creation
         } catch (error) {  // ← CATCH BLOCK WITH ERROR PARAMETER
             console.error("Failed to save pending payment:", error);
             setPaymentError(
@@ -750,7 +953,7 @@ const generateReceiptHTML = (transaction) => {
     };
 
     // Process payment function (immediate payment and pickup)
-    const processPayment = async () => {
+    const processPaymentwithPrint = async () => {
         // Validate cart is not empty
         if (cart.length === 0) {
             setPaymentError("Cart is empty. Please add items to cart.");
@@ -820,6 +1023,86 @@ const generateReceiptHTML = (transaction) => {
                 alert("Payment successful! Transaction completed.");
             }, 2000);
 
+            refreshProducts(); // Refresh products to update stock after payment
+        } catch (error) {
+            console.error("Payment failed:", error);
+            setPaymentError(
+                error.response?.data?.message || 
+                "Failed to process payment. Please try again."
+            );
+        } finally {
+            setProcessingPayment(false);
+        }
+    };
+
+    const processPaymentwithoutPrint = async () => {
+        // Validate cart is not empty
+        if (cart.length === 0) {
+            setPaymentError("Cart is empty. Please add items to cart.");
+            return;
+        }
+
+        // Validate payment amount
+        if (Number(paymentAmount) < total) {
+            setPaymentError("Payment amount is less than total amount.");
+            return;
+        }
+
+        setProcessingPayment(true);
+        setPaymentError("");
+
+        try {
+            // Prepare the payload with status "completed" - customer pays AND gets items
+            const payload = {
+                transactionNumber: `TRX-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                apotek: store,
+                items: cart.map(item => ({
+                    productId: item.productId,
+                    productName: item.productName,
+                    quantity: item.quantity,
+                    unitId: item.unitChosen,
+                    unitName: item.unitName,
+                    price: item.price,
+                    total_price: item.total_price
+                })),
+                subtotal: subtotal,
+                tuslah: Number(tuslah),
+                total: total,
+                paymentAmount: Number(paymentAmount),
+                changeAmount: Number(paymentAmount) - total,
+                customerName: customerName || "Guest",
+                paymentStatus: "completed", // COMPLETED - both paid and picked up
+                transactionDate: new Date().toISOString(),
+            };
+
+            console.log("Payment payload:", payload);
+
+            // Send to backend
+            const response = await client.post("/transaction/create", payload, {
+                headers: { 
+                    "Content-Type": "application/json"
+                }
+            });
+
+            console.log("Payment response:", response.data);
+            
+            // Handle successful payment
+            setPaymentSuccess(true);
+            setChangeAmount(payload.changeAmount);
+            
+            // Reset cart and form after successful payment
+            setTimeout(() => {
+                setCart([]);
+                setTuslah(0);
+                setPaymentAmount(0);
+                setCustomerName("");
+                setOpenPaymentDialog(false);
+                setPaymentSuccess(false);
+                
+                alert("Payment successful! Transaction completed.");
+            }, 2000);
+
+            refreshProducts(); // Refresh products to update stock after payment
         } catch (error) {
             console.error("Payment failed:", error);
             setPaymentError(
@@ -884,6 +1167,54 @@ const generateReceiptHTML = (transaction) => {
         }
     };
 
+    const updateOrderStatuswithoutPrint = async (orderId, newStatus, amount = null) => {
+        try {
+            let payload = {};
+            
+            if (newStatus === 'completed') {
+                payload = { action: 'markAsCompleted', amount };
+            }
+            else if (newStatus === 'cancelled') {
+                payload = { action: 'cancel', reason: 'Cancelled by cashier' };
+            }
+            
+            const response = await client.patch(`/transaction/${orderId}`, payload, {
+                headers: { Authorization: `${token}` }
+            });
+
+            const transactionData = response.data.transaction;
+            console.log('Transaction data:', transactionData);
+
+            const payloadPrint = {
+                transactionNumber: transactionData.transactionNumber,
+                apotek: transactionData.apotek,
+                items: transactionData.items.map(item => ({
+                    productId: item.productId,
+                    productName: item.productName,
+                    quantity: item.quantity,
+                    unitId: item.unitChosen,
+                    unitName: item.unitName,
+                    price: item.price,
+                    total_price: item.total_price
+                })),
+                subtotal: transactionData.subtotal,
+                tuslah: Number(transactionData.tuslah),
+                total: Number(transactionData.total),
+                paymentAmount: Number(transactionData.paymentAmount),
+                changeAmount: Number(transactionData.paymentAmount) - Number(transactionData.total),
+                customerName: transactionData.customerName || "Guest",
+                paymentStatus: transactionData.paymentStatus, // COMPLETED - both paid and picked up
+                transactionDate: transactionData.transactionDate,
+            };
+            
+            fetchPendingOrders();
+            alert(`Order status updated to ${getStatusLabel(newStatus)}`);
+        } catch (error) {
+            console.error("Failed to update order:", error);
+            alert(error.response?.data?.message || "Failed to update order status");
+        }
+    };
+
     // Handle opening payment dialog
     const handleOpenPaymentDialog = () => {
         if (cart.length === 0) {
@@ -915,23 +1246,22 @@ const generateReceiptHTML = (transaction) => {
         <Box
             component="main"
             sx={{
-                flexGrow: 1,
                 display: "flex",
                 height: "100%",
+                p: 3,
                 bgcolor: "background.default",
             }}
         >
             <Box
                 sx={{
                     flex: 1,
-                    p: 4,
-                    overflow: "hidden",
                     bgcolor: "#f6f8f6",
+                    height: "100%"
                 }}
             >
                 <Grid container sx={{ height: '100%' }} spacing={3}>
                     {/* LEFT - PRODUCT LIST */}
-                    <Grid item size={8}>
+                    <Grid item sx={{ height: '100%' }} size={8}>
                         <Paper sx={{ p: 3, borderRadius: 3, height: '100%' }}>
                             <Box display="flex" justifyContent="space-between" mb={3}>
                                 <Typography variant="h5" fontWeight={700}>
@@ -968,18 +1298,15 @@ const generateReceiptHTML = (transaction) => {
                                         <TableCell align="center"><b>Product Name</b></TableCell>
                                         <TableCell align="center"><b>SKU</b></TableCell>
                                         <TableCell align="center"><b>Stock</b></TableCell>
-                                        <TableCell align="center"><b>Price</b></TableCell>
+                                        <TableCell align="center"><b>price</b></TableCell>
                                         <TableCell align="center"><b>Action</b></TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
                                     {products.map((item, index) => {
                                         // Get stock for current apotek
-                                        const selectedStock = item.stock_smallest_unit?.find(
-                                            (s) => s.apotek === store
-                                        );
 
-                                        const stockValue = selectedStock?.stock_smallest_unit || 0;
+                                        const stockValue = item.stock_smallest_unit || 0;
                                         
                                         // Get smallest unit name
                                         const smallestUnitName = item.smallest_unit?.name || 'unit';
@@ -992,7 +1319,7 @@ const generateReceiptHTML = (transaction) => {
                                                     {stockValue} {smallestUnitName}
                                                 </TableCell>
                                                 <TableCell align="center">
-                                                    {formatRupiah(item.price)}
+                                                    {formatRupiah(item.selling_price)}
                                                 </TableCell>
                                                 <TableCell align="center">
                                                     <IconButton 
@@ -1012,32 +1339,28 @@ const generateReceiptHTML = (transaction) => {
                     </Grid>
 
                     {/* RIGHT - CART */}
-                    <Grid item size={4}>
-                        <Paper sx={{ p: 3, borderRadius: 3, height: '100%', display: 'flex', flexDirection: 'column' }}>
+                    <Grid item sx={{ height: '100%' }} size={4}>
+                        <Paper sx={{ p: 3, borderRadius: 3, height: '100%', display: 'flex', flexDirection: 'column'  }}>
                             <Typography variant="h6" fontWeight={700} mb={2}>
                                 Current Order
                             </Typography>
 
                             {/* Scrollable cart items section */}
-                            <Box sx={{ 
-                                flex: 1, 
-                                overflowY: 'auto',
-                                pr: 1,
-                                mb: 2
-                            }}>
+                            <Box sx={{ flex: 1, overflow: 'auto', mb: 2, pr: 1 }}>
                                 {cart.length === 0 ? (
                                     <Typography color="text.secondary" align="center" sx={{ py: 4 }}>
                                         No items in cart
                                     </Typography>
                                 ) : (
                                     cart.map((item, index) => (
-                                        <Box
+                                        <Paper
                                             key={index}
                                             sx={{
                                                 p: 2,
                                                 mb: 2,
                                                 border: "1px solid #e0e0e0",
                                                 borderRadius: 2,
+                                                
                                             }}
                                         >
                                             <Box display="flex" justifyContent="space-between">
@@ -1058,7 +1381,7 @@ const generateReceiptHTML = (transaction) => {
                                                 >
                                                     {item.unitOptions.map((unit) => (
                                                         <option key={unit._id} value={unit._id}>
-                                                            {unit.name} - {formatRupiah(unit.unit_price)}
+                                                            {unit.name} - {formatRupiah(unit.unit_selling_price)}
                                                         </option>
                                                     ))}
                                                 </select>
@@ -1068,7 +1391,7 @@ const generateReceiptHTML = (transaction) => {
                                                 display="flex"
                                                 justifyContent="space-between"
                                                 alignItems="center"
-                                                mt={2}
+                                                mt={1}
                                             >
                                                 <Box display="flex" alignItems="center" gap={1}>
                                                     <IconButton 
@@ -1092,13 +1415,13 @@ const generateReceiptHTML = (transaction) => {
                                                     {formatRupiah(item.total_price)}
                                                 </Typography>
                                             </Box>
-                                        </Box>
+                                        </Paper>
                                     ))
                                 )}
                             </Box>
 
                             {/* Fixed summary section */}
-                            <Box sx={{ mt: 'auto' }}>
+                            <Box>
                                 <Divider sx={{ my: 2 }} />
                                 <Box>
                                     {/* SUMMARY */}
@@ -1263,9 +1586,19 @@ const generateReceiptHTML = (transaction) => {
                         <Button
                             variant="contained"
                             color="success"
-                            onClick={processPayment}
+                            onClick={processPaymentwithPrint}
                             disabled={processingPayment || paymentSuccess || !paymentAmount || Number(paymentAmount) < total}
                             startIcon={processingPayment ? null : <Print />}
+                            sx={{ flex: 2 }}
+                        >
+                            {processingPayment ? "Processing..." : "Pay, Complete & Print"}
+                        </Button>
+                        <Button
+                            variant="contained"
+                            color="success"
+                            onClick={processPaymentwithoutPrint}
+                            disabled={processingPayment || paymentSuccess || !paymentAmount || Number(paymentAmount) < total}
+                            startIcon={processingPayment ? null : <Money />}
                             sx={{ flex: 2 }}
                         >
                             {processingPayment ? "Processing..." : "Pay & Complete"}
@@ -1352,11 +1685,25 @@ const generateReceiptHTML = (transaction) => {
                                                         const amount = prompt("Enter payment amount:", Math.abs(order.changeAmount));
                                                         if (amount) {
                                                             // This is for pre-orders - customer pays now, will pick up later
-                                                            updateOrderStatus(order._id, 'completed', Number(amount));
+                                                            updateOrderStatuswithoutPrint(order._id, 'completed', Number(amount));
                                                         }
                                                     }}
                                                 >
                                                     Complete
+                                                </Button>
+                                                <Button
+                                                    size="small"
+                                                    variant="contained"
+                                                    color="success"
+                                                    onClick={() => {
+                                                        const amount = prompt("Enter payment amount:", Math.abs(order.changeAmount));
+                                                        if (amount) {
+                                                            // This is for pre-orders - customer pays now, will pick up later
+                                                            updateOrderStatus(order._id, 'completed', Number(amount));
+                                                        }
+                                                    }}
+                                                >
+                                                    Complete & Print
                                                 </Button>
                                                 <Button
                                                     size="small"

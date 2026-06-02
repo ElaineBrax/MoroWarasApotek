@@ -37,6 +37,16 @@ export default function Layout() {
   };
 
   useEffect(() => {
+    const isPOSActive = localStorage.getItem('isPOSActive');
+
+    console.log('Location changed:', location.pathname);
+    if (isPOSActive && !location.pathname.startsWith('/POS')) {
+      alert('You cannot leave POS mode. Please finish your shift first.');
+      navigate('/POS/NonResep', { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
+  useEffect(() => {
     const init = async () => {
       const valid = await checkToken();
       if (!valid) return;
@@ -79,7 +89,7 @@ export default function Layout() {
         showMenuButton={isMobile}
       />
 
-      <Box display="flex" sx={{height: "92%"}}>
+      <Box display="flex" sx={{ height: "92%" }}>
         {/* ⬅️ Sidebar switches between a Drawer and permanent sidebar */}
         <Sidebar
           menus={menus}

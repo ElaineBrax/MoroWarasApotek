@@ -22,15 +22,8 @@ const userSchema = new mongoose.Schema({
     lowercase: true,
     match: [/^\S+@\S+\.\S+$/, 'Please enter a valid email']
   },
-  role: {
-    type: String,
-    required: [true, 'Role is required'],
-    min: 1
-  },
-  apotek: {
-    type: String,
-    required: [true, 'Apotek ID is required']
-  },
+  role: { type: mongoose.Schema.Types.ObjectId, ref: "Role", required: true },
+  apotek: { type: mongoose.Schema.Types.ObjectId, ref: "Apotek", required: true },
   firstLogin: {
     type: Date,
     default: null

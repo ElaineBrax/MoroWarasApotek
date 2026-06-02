@@ -42,6 +42,20 @@ async function getDistributors(req, res) {
     }
 };
 
+async function getDistributorSearch(req, res){
+    try {
+        const { q } = req.query;
+        const distibutorSearch = await Distributor.find({ name: { $regex: q, $options: "i" } });
+        if (!distibutorSearch || distibutorSearch.length === 0) {
+            return res.status(404).json({ message: 'Distributor not found' });
+        }
+        return res.status(200).json({ distributors: distibutorSearch });
+    } catch (err) {
+        return res.status(500).json({ message: 'Error fetching distibutor' });
+    }
+    
+}
+
 // Add new distributor
 async function addDistributor(req, res){
     try {
@@ -136,4 +150,4 @@ async function getDistributorById(req, res) {
     }
 };
 
-module.exports = {getDistributors, addDistributor, updateDistributor, getDistributorById};
+module.exports = {getDistributors, addDistributor, updateDistributor, getDistributorById, getDistributorSearch};

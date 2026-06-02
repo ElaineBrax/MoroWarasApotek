@@ -232,14 +232,7 @@ async function getUser(req, res) {
 
       // Find users with filter + pagination
       console.log(start, limit);
-      const users = await User.find(filter).skip(start).limit(limit)
-      for(const pengguna of users){
-        const role = await Role.findById(pengguna.role);
-        const apotek = await Apotek.findById(pengguna.apotek);
-
-        pengguna.role = role?.name;
-        pengguna.apotek = apotek?.name;
-      }
+      const users = await User.find(filter).skip(start).limit(limit).populate("apotek","name").populate("role","name");
 
       return res.status(200).json({ msg: "Authorized", user: users });
     } catch (error) {
@@ -422,7 +415,7 @@ async function verifyShiftPassword (req, res){
 async function getApotekUser(req, res){
   const token = req.headers['authorization'];
   const decoded = jwt.verify(token, JWT_KEY);
-  const user = await User.findById(decoded.userID);
+  const user = await User.findById(decoded.userID).populate("apotek");
 
   return res.json({ apotek: user.apotek });
 }
@@ -432,6 +425,12 @@ async function getCurrentUser(req, res) {
   const decoded = jwt.verify(token, JWT_KEY);
   const user = await User.findById(decoded.userID);
   return res.json({ user });
+}
+
+async function getShiftDetail(req, res) {
+  const { shiftId } = req.query;
+  const shift = await Shift.findById(shiftId);
+  return res.json({ shiftDetail: shift });
 }
 
 async function finishShift(req, res) {
@@ -466,5 +465,6 @@ module.exports = {
   getUserSearch,
   verifyShiftPassword,
   getCurrentUser,
+  getShiftDetail,
   finishShift
 };

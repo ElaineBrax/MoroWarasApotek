@@ -5,7 +5,6 @@ const Product = require("../Model/productModel");
 const Role = require("../Model/roleModel");
 const Unit = require("../Model/unitModel")
 const Wholesale = require("../Model/wholesaleModel");
-const DetailWholesale = require("../Model/detailWholesaleModel"); 
 const Menu = require("../Model/menuModel"); // ✅ new import
 const { default: mongoose } = require("mongoose");
 const JWT_KEY = process.env.JWT_KEY;
@@ -13,36 +12,32 @@ const JWT_KEY = process.env.JWT_KEY;
 async function getWholesaleTransactions(req, res) {
     const token = req.headers['authorization'];
     const menuName = req.headers['menuname'];
-    const {start, limit, search} = req.query
+    const { start, limit, search } = req.query
 
-    try {
-        const decoded = jwt.verify(token, JWT_KEY);
-        const user = await User.findById(decoded.userID);
-        const menu = await Menu.findOne({menu: menuName});
-        const hasAccess = menu.role.some(
-            (roleId) => roleId.toString() === user.role.toString()
-        );
 
-        if (!hasAccess) {
-            return res.status(403).json({ message: 'Access denied' });
-        }
+    const decoded = jwt.verify(token, JWT_KEY);
+    const user = await User.findById(decoded.userID);
+    const menu = await Menu.findOne({ menu: menuName });
+    const hasAccess = menu.role.some(
+        (roleId) => roleId.toString() === user.role.toString()
+    );
 
-        try {
-            let filter = { deletedAt: null };
-            filter.distributor = { $regex: search, $options: "i" };
-            filter.apotek = user.apotek;
-            const wholesales = await Wholesale.find(filter).skip(start).limit(limit);
-            const count = await Wholesale.countDocuments(filter);
-
-            console.log("Fetched wholesales:", wholesales);
-            console.log("Total count:", count);
-            return res.status(200).json({ wholesales: wholesales, count: count });
-        }catch (err) {
-            return res.status(500).json({ message: 'Error fetching wholesales' });   
-        }
-    } catch (err) {
-        return res.status(401).json({ message: 'Failed to authenticate token' });
+    if (!hasAccess) {
+        return res.status(403).json({ message: 'Access denied' });
     }
+
+
+    let filter = { deletedAt: null };
+    // filter.distributor = { $regex: search, $options: "i" };
+    filter.apotek = user.apotek;
+    const wholesales = await Wholesale.find(filter).skip(start).limit(limit).populate("distributor");
+    const count = await Wholesale.countDocuments(filter);
+
+    console.log("Fetched wholesales:", wholesales);
+    console.log("Total count:", count);
+    return res.status(200).json({ wholesales: wholesales, count: count });
+
+
 }
 exports.getWholesaleTransactions = getWholesaleTransactions;
 
@@ -51,7 +46,7 @@ async function getTotalTransactions(req, res) {
     const decoded = jwt.verify(token, JWT_KEY);
     const user = await User.findById(decoded.userID);
     console.log("User's apotek:", user.apotek);
-    const {monthSearch, yearSearch} = req.query
+    const { monthSearch, yearSearch } = req.query
 
     try {
         const totalAmount = await Wholesale.aggregate([
@@ -97,7 +92,7 @@ async function getActiveDistributors(req, res) {
     const token = req.headers['authorization'];
     const decoded = jwt.verify(token, JWT_KEY);
     const user = await User.findById(decoded.userID);
-    const {monthSearch, yearSearch} = req.query
+    const { monthSearch, yearSearch } = req.query
     console.log("User's apotek:", user.apotek);
     try {
         const activeDistributors = await Wholesale.aggregate([
@@ -164,8 +159,7 @@ async function createWholesale(req, res) {
             grandTotal
         } = req.body;
 
-        console.log(productList)
-        console.log(productList[0].batches)
+        console.log("Received wholesale data:", req.body);
         const wholesale = new Wholesale({
             apotek: user.apotek,
             kode_wholesale: kodeWholesale,
@@ -175,15 +169,10 @@ async function createWholesale(req, res) {
             status,
             discount,
             otherFees,
+            productWholesale: productList,
             activity_date: activityDate,
         });
-        await wholesale.save({session});
-
-        const detailWholesale = new DetailWholesale({
-            wholesaleId: wholesale._id,
-            productWholesale: productList
-        });
-        await detailWholesale.save({session});
+        await wholesale.save({ session });
 
         for (let i = 0; i < productList.length; i++) {
             console.log(productList[i].productId)
@@ -215,61 +204,33 @@ async function createWholesale(req, res) {
                     quantity: batchQuantity * conversionValue
                 };
             });
+            console.log("Updated batches with conversion:", productList[i].productId);
 
             const stockResult = await Product.updateOne(
                 {
                     _id: productList[i].productId,
-                    "stock_smallest_unit.apotek": user.apotek,
                 },
                 {
                     $inc: {
-                    "stock_smallest_unit.$.stock_smallest_unit": Number(stockUpdate),
+                        "stock_smallest_unit": Number(stockUpdate),
                     },
                 },
-                {session}
+                { session }
             );
-    
-            if (stockResult.modifiedCount === 0) {
-                await Product.updateOne(
-                    { _id: productList[i].productId },
-                    {
-                        $push: {
-                            stock_smallest_unit: {
-                            apotek: user.apotek,
-                            stock_smallest_unit: Number(stockUpdate),
-                            },
-                        },
-                    },
-                    {session}
-                );
-            }
+            console.log("Updated batches with conversion:", productList[i].batches);
+
             const detailResult = await Product.updateOne(
                 {
                     _id: productList[i].productId,
-                    "stock_smallest_unit_detail.apotek": user.apotek,
                 },
                 {
                     $push: {
-                    "stock_smallest_unit_detail.$.batches": productList[i].batches,
+                        "stock_smallest_unit_detail.batches": productList[i].batches
                     },
                 },
-                {session}
+                { session }
             );
-    
-            if (detailResult.modifiedCount === 0) {
-                await Product.updateOne(
-                    { _id: productList[i].productId },
-                    {
-                        $push: {
-                            stock_smallest_unit_detail: {
-                                apotek: user.apotek,
-                                batches: batches,
-                            },
-                        },
-                    },
-                    {session}
-                );
-            }
+            console.log("Updated batches with conversion:", productList[i].productId);
         }
 
         await session.commitTransaction();
@@ -292,41 +253,58 @@ async function getWholesaleById(req, res) {
     const { id } = req.query;
 
     try {
-        const wholesale = await Wholesale.findById(id);
+        // Find wholesale by ID and populate all referenced fields
+        const wholesale = await Wholesale.findById(id)
+            .populate("apotek")
+            .populate("distributor")
+            .populate("productWholesale.productId")
+            .populate("productWholesale.unitMeasure")
+            .populate("productWholesale.batches.unitMeasure")
+            .populate({
+                path: "productWholesale.productId",
+                populate: [
+                    { path: "smallest_unit", select: "name" },
+                    { path: "satuan.unit", select: "name" }
+                ]
+            });
+
         if (!wholesale) {
             return res.status(404).json({ message: 'Wholesale not found' });
         }
-        const detailWholesale = await DetailWholesale.findOne({ wholesaleId: id }).populate("productWholesale.productId").populate("productWholesale.unitMeasure").populate("productWholesale.batches.unitMeasure").populate({
-            path: "productWholesale.productId",
-            populate: [
-                { path: "smallest_unit", select: "name" },
-                { path: "satuan.unit", select: "name" }
-            ]
-        });
-        if (!detailWholesale) {
-            return res.status(404).json({ message: 'Detail wholesale not found' });
-        }
 
-        const products = detailWholesale.productWholesale.map((p) => ({
+        console.log(wholesale);
+
+        // Transform the products data
+        const products = wholesale.productWholesale.map((p) => ({
             product_id: p.productId,
             quantity: p.quantity,
-            unit:p.unitMeasure,
+            unit: p.unitMeasure,
             price: p.unit_price,
-            batches: p.batches.map((b) => ({
+            batches: p.batches ? p.batches.map((b) => ({
                 quantity: b.quantity,
                 unit_measure: b.unitMeasure,
                 expired_date: b.expired_date
-            }))
+            })) : []
         }));
+
+        // Convert to object and remove the original productWholesale array
+        const wholesaleObject = wholesale.toObject();
+        delete wholesaleObject.productWholesale;
 
         return res.status(200).json({
             wholesale: {
-                ...wholesale.toObject(),
+                ...wholesaleObject,
                 products
             }
         });
     } catch (err) {
         console.error("Error fetching wholesale by ID:", err);
+
+        // Handle JWT errors
+        if (err.name === 'JsonWebTokenError') {
+            return res.status(401).json({ message: 'Invalid token' });
+        }
+
         return res.status(500).json({ message: 'Error fetching wholesale by ID' });
     }
 }
@@ -345,186 +323,153 @@ async function updateWholesale(req, res) {
         const { wholesaleId } = req.query;
 
         const {
-        kodeWholesale,
-        distributor,
-        activityDate,
-        status,
-        otherFees,
-        discount,
-        paidAmount,
-        productList,
-        subtotal,
-        notPaidAmount,
-        grandTotal
+            kodeWholesale,
+            distributor,
+            activityDate,
+            status,
+            otherFees,
+            discount,
+            paidAmount,
+            productList,
+            subtotal,
+            notPaidAmount,
+            grandTotal
         } = req.body;
 
-        // ==============================
-        // 1️⃣ GET OLD DETAIL
-        // ==============================
-        const oldDetail = await DetailWholesale.findOne({
-        wholesaleId,
-        }).session(session);
+        const oldWholesale = await Wholesale.findById(wholesaleId);
+
+        const oldDetail = oldWholesale.productWholesale;
+        console.log("Old wholesale detail:", oldDetail);
 
         if (!oldDetail) {
-        throw new Error("Wholesale detail not found");
+            throw new Error("Wholesale detail not found");
         }
 
-        // ==============================
-        // 2️⃣ ROLLBACK OLD STOCK
-        // ==============================
-        for (let oldProduct of oldDetail.productWholesale) {
+        for (let oldProduct of oldDetail) {
 
-        const product = await Product.findById(oldProduct.productId).session(session);
+            const product = await Product.findById(oldProduct.productId).session(session);
 
-        const selectedUnitId = oldProduct.unitMeasure?.toString();
-        let conversionValue = 1;
+            const selectedUnitId = oldProduct.unitMeasure?.toString();
+            let conversionValue = 1;
 
-        if (selectedUnitId) {
-            const found = product.satuan.find(
-            (s) => s.unit.toString() === selectedUnitId
-            );
-            if (found) conversionValue = Number(found.conversion) || 1;
-        }
+            if (selectedUnitId) {
+                const found = product.satuan.find(
+                    (s) => s.unit.toString() === selectedUnitId
+                );
+                if (found) conversionValue = Number(found.conversion) || 1;
+            }
 
-        const quantity = Number(oldProduct.quantity) || 0;
-        const stockRollback = quantity * conversionValue;
+            const quantity = Number(oldProduct.quantity) || 0;
+            const stockRollback = quantity * conversionValue;
 
-        // 🔻 decrease stock
-        await Product.updateOne(
-            {
-            _id: oldProduct.productId,
-            "stock_smallest_unit.apotek": user.apotek,
-            },
-            {
-            $inc: {
-                "stock_smallest_unit.$.stock_smallest_unit": -stockRollback,
-            },
-            },
-            { session }
-        );
-
-        // 🔻 remove old batches
-        await Product.updateOne(
-            {
-            _id: oldProduct.productId,
-            "stock_smallest_unit_detail.apotek": user.apotek,
-            },
-            {
-            $pull: {
-                "stock_smallest_unit_detail.$.batches": {
-                    wholesaleId: wholesaleId,
+            // 🔻 decrease stock
+            await Product.updateOne(
+                {
+                    _id: oldProduct.productId,
                 },
-            },
-            },
-            { session }
-        );
+                {
+                    $inc: {
+                        "stock_smallest_unit": -stockRollback,
+                    },
+                },
+                { session }
+            );
+
+            // 🔻 remove old batches
+            await Product.updateOne(
+                {
+                    _id: oldProduct.productId,
+                },
+                {
+                    $pull: {
+                        "stock_smallest_unit_detail.batches": {
+                            wholesaleId: wholesaleId,
+                        },
+                    },
+                },
+                { session }
+            );
         }
 
         // ==============================
         // 3️⃣ UPDATE WHOLESALE HEADER
         // ==============================
         await Wholesale.updateOne(
-        { _id: wholesaleId },
-        {
-            kode_wholesale: kodeWholesale,
-            distributor,
-            amount: grandTotal,
-            paid: paidAmount,
-            status,
-            discount,
-            otherFees,
-            activity_date: activityDate,
-        },
-        { session }
+            { _id: wholesaleId },
+            {
+                kode_wholesale: kodeWholesale,
+                distributor,
+                amount: grandTotal,
+                paid: paidAmount,
+                status,
+                discount,
+                otherFees,
+                activity_date: activityDate,
+                productWholesale: productList
+            },
+            { session }
         );
 
-        // ==============================
-        // 4️⃣ UPDATE DETAIL
-        // ==============================
-        await DetailWholesale.updateOne(
-        { wholesaleId },
-        { productWholesale: productList },
-        { session }
-        );
 
         // ==============================
         // 5️⃣ APPLY NEW STOCK
         // ==============================
         for (let i = 0; i < productList.length; i++) {
 
-        const productId = productList[i].productId;
-        const product = await Product.findById(productId).session(session);
+            const productId = productList[i].productId;
+            const product = await Product.findById(productId).session(session);
 
-        const selectedUnitId = productList[i].unitMeasure?.toString();
-        let conversionValue = 1;
+            const selectedUnitId = productList[i].unitMeasure?.toString();
+            let conversionValue = 1;
 
-        if (selectedUnitId) {
-            const found = product.satuan.find(
-            (s) => s.unit.toString() === selectedUnitId
+            if (selectedUnitId) {
+                const found = product.satuan.find(
+                    (s) => s.unit.toString() === selectedUnitId
+                );
+                if (found) conversionValue = Number(found.conversion) || 1;
+            }
+
+            const quantity = Number(productList[i].quantity) || 0;
+            const stockUpdate = quantity * conversionValue;
+
+            // adjust batches conversion
+            const convertedBatches = productList[i].batches.map(batch => ({
+                ...batch,
+                quantity: (Number(batch.quantity) || 0) * conversionValue,
+                wholesaleId
+            }));
+
+            // 🔼 increase stock
+            const stockResult = await Product.updateOne(
+                {
+                    _id: productId,
+                },
+                {
+                    $inc: {
+                        "stock_smallest_unit": stockUpdate,
+                    },
+                },
+                { session }
             );
-            if (found) conversionValue = Number(found.conversion) || 1;
-        }
 
-        const quantity = Number(productList[i].quantity) || 0;
-        const stockUpdate = quantity * conversionValue;
-
-        // adjust batches conversion
-        const convertedBatches = productList[i].batches.map(batch => ({
-            ...batch,
-            quantity: (Number(batch.quantity) || 0) * conversionValue,
-            wholesaleId
-        }));
-
-        // 🔼 increase stock
-        const stockResult = await Product.updateOne(
-            {
-            _id: productId,
-            "stock_smallest_unit.apotek": user.apotek,
-            },
-            {
-            $inc: {
-                "stock_smallest_unit.$.stock_smallest_unit": stockUpdate,
-            },
-            },
-            { session }
-        );
-
-        if (stockResult.modifiedCount === 0) {
             await Product.updateOne(
-            { _id: productId },
-            {
-                $push: {
-                stock_smallest_unit: {
-                    apotek: user.apotek,
-                    stock_smallest_unit: stockUpdate,
+                {
+                    _id: productId,
                 },
+                {
+                    $push: {
+                        "stock_smallest_unit_detail.batches": convertedBatches 
+                    },
                 },
-            },
-            { session }
+                { session }
             );
-        }
-
-        await Product.updateOne(
-            {
-            _id: productId,
-            "stock_smallest_unit_detail.apotek": user.apotek,
-            },
-            {
-            $push: {
-                "stock_smallest_unit_detail.$.batches": {
-                    $each: convertedBatches,
-                },
-            },
-            },
-            { session }
-        );
         }
 
         await session.commitTransaction();
         session.endSession();
 
         return res.status(200).json({
-        message: "Wholesale updated successfully",
+            message: "Wholesale updated successfully",
         });
 
     } catch (err) {
@@ -532,7 +477,7 @@ async function updateWholesale(req, res) {
         session.endSession();
         console.error("Error updating wholesale:", err);
         return res.status(500).json({
-        message: "Error updating wholesale",
+            message: "Error updating wholesale",
         });
     }
 }

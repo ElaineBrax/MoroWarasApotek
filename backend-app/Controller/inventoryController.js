@@ -4,18 +4,19 @@ const User = require("../Model/userModel");
 const Menu = require("../Model/menuModel");
 const Product = require("../Model/productModel");
 const Unit = require("../Model/unitModel");
+const Category = require("../Model/categoryModel");
 const JWT_KEY = process.env.JWT_KEY
 
-async function getProducts(req, res){
+async function getProducts(req, res) {
     const token = req.headers['authorization'];
     const menuName = req.headers['menuname'];
-    const {start, limit, search} = req.query
-    
+    const { start, limit, search, apotek } = req.query
+
 
     try {
         const decoded = jwt.verify(token, JWT_KEY);
         const user = await User.findById(decoded.userID);
-        const menu = await Menu.findOne({menu: menuName});
+        const menu = await Menu.findOne({ menu: menuName });
         const hasAccess = menu.role.some(
             (roleId) => roleId.toString() === user.role.toString()
         );
@@ -28,31 +29,31 @@ async function getProducts(req, res){
     }
 
     try {
-        let filter = { deletedAt: null };
+        let filter = { deletedAt: null, apotek: apotek };
         filter.$or = [
             { name: { $regex: search, $options: "i" } },
             { sku: { $regex: search, $options: "i" } }
         ];
-        const products = await Product.find(filter).skip(start).limit(limit).populate("smallest_unit").populate("satuan.unit");
+        const products = await Product.find(filter).skip(start).limit(limit).populate("smallest_unit").populate("satuan.unit").populate("category");
         const count = await Product.countDocuments(filter);
         return res.status(200).json({ products: products, count: count });
-    }catch (err) {
-        return res.status(500).json({ message: 'Error fetching products' });   
+    } catch (err) {
+        return res.status(500).json({ message: 'Error fetching products' });
     }
 }
 exports.getProducts = getProducts;
 
-async function getSatuan(req, res){
+async function getSatuan(req, res) {
     const satuan = await Unit.find();
     return res.status(200).json({ msg: "Authorized", satuan: satuan });
 }
 exports.getSatuan = getSatuan;
 
-async function getProductById(req, res){
+async function getProductById(req, res) {
     try {
         const { id } = req.query;
         console.log("Fetching product with ID:", id);
-        const productbyId = await Product.findById(id);
+        const productbyId = await Product.findById(id).populate("smallest_unit").populate("satuan.unit");;
         if (!productbyId || productbyId.deletedAt) {
             return res.status(404).json({ message: 'Product not found' });
         }
@@ -60,11 +61,11 @@ async function getProductById(req, res){
     } catch (err) {
         return res.status(500).json({ message: 'Error fetching product' });
     }
-    
+
 }
 exports.getProductById = getProductById;
 
-async function getProductSearch(req, res){
+async function getProductSearch(req, res) {
     try {
         const { q } = req.query;
         const productSearch = await Product.find({ name: { $regex: q, $options: "i" } }).populate("smallest_unit").populate("satuan.unit");
@@ -75,11 +76,11 @@ async function getProductSearch(req, res){
     } catch (err) {
         return res.status(500).json({ message: 'Error fetching product' });
     }
-    
+
 }
 exports.getProductSearch = getProductSearch;
 
-async function updateProduct(req, res){
+async function updateProduct(req, res) {
     try {
         const { id } = req.query;
         console.log("Updating product with ID:", id);
@@ -93,45 +94,58 @@ async function updateProduct(req, res){
         const {
             apotek,
             sku,
+            category,
             name,
             stock_smallest_unit,
             smallest_unit,
-            price_smallest_unit,
-            mass_per_smallest_unit_inGram,
+            selling_price,
+            buying_price,
+            mass_per_smallest_unit_inMilligram,
             satuan,
             batches
         } = req.body;
 
+        console.log(req.body)
+
         // Basic validation
         if (!name) {
-        return res.status(400).json({
-            success: false,
-            message: "Product name is required",
-        });
+            return res.status(400).json({
+                success: false,
+                message: "Product name is required",
+            });
         }
 
         if (satuan && Array.isArray(satuan)) {
-        for (let item of satuan) {
-            if (!item.unit || !item.conversion || item.price === undefined) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid unit measurement structure",
-            });
+            for (let item of satuan) {
+                if (!item.unit || !item.conversion || item.selling_price === undefined || item.buying_price === undefined) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Invalid unit measurement structure",
+                    });
+                }
             }
         }
-        }
+        
 
         const baseUpdate = {
             name,
             sku,
+            category,
             smallest_unit,
-            mass_per_smallest_unit_inGram: Number(mass_per_smallest_unit_inGram),
-            price: Number(price_smallest_unit), // schema uses "price"
+            stock_smallest_unit: Number(stock_smallest_unit),
+            mass_per_smallest_unit_inMilligram: Number(mass_per_smallest_unit_inMilligram),
+            selling_price: Number(selling_price),
+            buying_price: Number(buying_price),
             satuan: satuan?.map((item) => ({
                 unit: item.unit,
                 conversion: Number(item.conversion),
-                price: Number(item.price),
+                selling_price: Number(item.selling_price),
+                buying_price: Number(item.buying_price),
             })),
+            stock_smallest_unit_detail: {
+                batches: batches
+            },
+            apotek: apotek
         };
 
         await Product.findByIdAndUpdate(
@@ -140,113 +154,58 @@ async function updateProduct(req, res){
             { runValidators: true, new: true }
         );
 
-        const stockResult = await Product.updateOne(
-            {
-                _id: id,
-                "stock_smallest_unit.apotek": apotek,
-            },
-            {
-                $set: {
-                "stock_smallest_unit.$.stock_smallest_unit": Number(stock_smallest_unit),
-                },
-            }
-        );
-
-        if (stockResult.modifiedCount === 0) {
-            await Product.updateOne(
-                { _id: id },
-                {
-                $push: {
-                    stock_smallest_unit: {
-                    apotek: apotek,
-                    stock_smallest_unit: Number(stock_smallest_unit),
-                    },
-                },
-                }
-            );
-        }
-        const detailResult = await Product.updateOne(
-            {
-                _id: id,
-                "stock_smallest_unit_detail.apotek": apotek,
-            },
-            {
-                $set: {
-                "stock_smallest_unit_detail.$.batches": batches,
-                },
-            }
-        );
-
-        if (detailResult.modifiedCount === 0) {
-            await Product.updateOne(
-                { _id: id },
-                {
-                $push: {
-                    stock_smallest_unit_detail: {
-                    apotek: apotek,
-                    batches: batches,
-                    },
-                },
-                }
-            );
-        }
-
         const updatedProduct = await Product.findById(id);
 
         return res.status(200).json({
-        success: true,
-        message: "Product updated successfully",
-        product: updatedProduct,
+            success: true,
+            message: "Product updated successfully",
+            product: updatedProduct,
         });
     } catch (error) {
-        console.error("Update Product Error:", error);
+        console.log("Update Product Error:", error);
         return res.status(500).json({
-        success: false,
-        message: "Server error",
+            success: false,
+            message: "Server error",
         });
     }
 }
 exports.updateProduct = updateProduct;
 
-async function addProduct(req, res){
+async function addProduct(req, res) {
     try {
         const {
             apotek,
             sku,
+            category,
             name,
             stock_smallest_unit,
             smallest_unit,
-            price_smallest_unit,
-            mass_per_smallest_unit_inGram,
+            selling_price,
+            buying_price,
+            mass_per_smallest_unit_inMilligram,
             satuan,
-            batches
+            batches,
         } = req.body;
 
         // Basic validation
         if (!name) {
-        return res.status(400).json({ message: "Product name is required" });
+            return res.status(400).json({ message: "Product name is required" });
         }
 
         const newProduct = await Product.create({
             name,
             sku,
-            stock_smallest_unit: [
-                {
-                    apotek: apotek,
-                    stock_smallest_unit: Number(stock_smallest_unit) || 0,
-                }
-            ],
+            category,
+            stock_smallest_unit: Number(stock_smallest_unit) || 0,
             smallest_unit: smallest_unit || "",
-            price: Number(price_smallest_unit) || 0,
-            mass_per_smallest_unit_inGram:
-                Number(mass_per_smallest_unit_inGram) || 0,
+            selling_price: Number(selling_price) || 0,
+            buying_price: Number(buying_price) || 0,
+            mass_per_smallest_unit_inMilligram: Number(mass_per_smallest_unit_inMilligram) || 0,
             satuan: Array.isArray(satuan) ? satuan : [],
-            stock_smallest_unit_detail: [
-                {
-                    apotek: apotek,
-                    batches: Array.isArray(batches) ? batches : [],
-                }
-            ],
+            stock_smallest_unit_detail: {
+                batches: Array.isArray(batches) ? batches : [],
+            },
+            apotek: apotek
         });
 
         res.status(201).json({
@@ -256,14 +215,14 @@ async function addProduct(req, res){
     } catch (error) {
         console.error("Create Product Error:", error);
         res.status(500).json({
-        message: "Failed to create product",
-        error: error.message,
+            message: "Failed to create product",
+            error: error.message,
         });
     }
 }
 exports.addProduct = addProduct;
 
-async function deleteProduct(req, res){
+async function deleteProduct(req, res) {
     try {
         const { id } = req.query;
         if (!id) {
@@ -271,18 +230,24 @@ async function deleteProduct(req, res){
         }
         await Product.findByIdAndUpdate(id, { deletedAt: new Date() });
         return res.status(200).json({ message: "Product deleted successfully" });
-    } catch (error) {        
+    } catch (error) {
         console.error("Delete Product Error:", error);
         return res.status(500).json({ message: "Failed to delete product" });
     }
 }
 exports.deleteProduct = deleteProduct;
 
-async function syncSatuan(req, res){
+async function getCategories(req, res) {
+    const category = await Category.find();
+    console.log("Fetched categories:", category);
+    return res.status(200).json({ msg: "Authorized", category: category });
+}
+
+async function syncSatuan(req, res) {
     try {
         const incomingUnits = req.body.units;
         const existingUnits = await Unit.find();
-        const existingIds = existingUnits.map((u) =>u._id.toString());
+        const existingIds = existingUnits.map((u) => u._id.toString());
         const incomingIds = incomingUnits.filter((u) => u._id).map((u) => u._id);
 
         await Unit.deleteMany({
@@ -290,15 +255,15 @@ async function syncSatuan(req, res){
         });
 
         for (let unit of incomingUnits) {
-        if (unit._id) {
-            await Unit.findByIdAndUpdate(unit._id, {
-                name: unit.name,
-            });
-        } else {
-            await Unit.create({
-                name: unit.name,
-            });
-        }
+            if (unit._id) {
+                await Unit.findByIdAndUpdate(unit._id, {
+                    name: unit.name,
+                });
+            } else {
+                await Unit.create({
+                    name: unit.name,
+                });
+            }
         }
 
         res.json({ message: "Units synced successfully" });
@@ -309,4 +274,65 @@ async function syncSatuan(req, res){
 }
 exports.syncSatuan = syncSatuan;
 
-module.exports = { getProducts, getSatuan, getProductById, updateProduct, addProduct, deleteProduct, syncSatuan, getProductSearch };
+async function createCategory(req, res) {
+    try {
+        const { name, selling_status } = req.body;
+
+        const existingCategory = await Category.findOne({ name });
+        if (existingCategory) {
+            return res.status(400).json({ message: 'Category with this name already exists' });
+        }
+
+        const newCategory = new Category({
+            name,
+            selling_status: selling_status || 'non-limited'
+        });
+
+        await newCategory.save();
+        res.status(201).json({ message: 'Category created successfully', category: newCategory });
+    } catch (error) {
+        console.error('Error creating category:', error);
+        res.status(500).json({ message: 'Failed to create category', error: error.message });
+    }
+};
+
+async function updateCategory(req, res) {
+    try {
+        const { id } = req.params;
+        const { name, selling_status } = req.body;
+
+        const updatedCategory = await Category.findByIdAndUpdate(
+            id,
+            { name, selling_status },
+            { new: true, runValidators: true }
+        );
+
+        if (!updatedCategory) {
+            return res.status(404).json({ message: 'Category not found' });
+        }
+
+        res.status(200).json({ message: 'Category updated successfully', category: updatedCategory });
+    } catch (error) {
+        console.error('Error updating category:', error);
+        res.status(500).json({ message: 'Failed to update category', error: error.message });
+    }
+};
+
+async function deleteCategory(req, res) {
+    try {
+        const { id } = req.params;
+
+        const deletedCategory = await Category.findByIdAndDelete(id);
+
+        if (!deletedCategory) {
+            return res.status(404).json({ message: 'Category not found' });
+        }
+
+        res.status(200).json({ message: 'Category deleted successfully' });
+    } catch (error) {
+        console.error('Error deleting category:', error);
+        res.status(500).json({ message: 'Failed to delete category', error: error.message });
+    }
+};
+
+module.exports = { getProducts, getSatuan, getProductById, updateProduct, addProduct, deleteProduct, syncSatuan, getProductSearch, getCategories, createCategory, updateCategory, deleteCategory };

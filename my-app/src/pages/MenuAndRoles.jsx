@@ -116,8 +116,8 @@ export default function RolePermissionPage() {
     console.log("Adding role:", newRoleName);
     try {
       await client.post(`/addRole`, {
-         data:{
-            name: newRoleName 
+        data: {
+          name: newRoleName
         }
       });
 
@@ -293,7 +293,7 @@ export default function RolePermissionPage() {
               value={newRoleName}
               onChange={(e) => setNewRoleName(e.target.value)}
               sx={{
-                mt:1
+                mt: 1
               }}
             />
           </DialogContent>
