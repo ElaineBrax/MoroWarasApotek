@@ -29,9 +29,9 @@ export default function AddInventoryPage() {
     const [apotek, setApotek] = useState([]);
     const token = localStorage.getItem("token");
 
-    // Helper function to round to nearest 500
-    const roundToNearest500 = (value) => {
-        return Math.ceil(value / 500) * 500;
+    // Helper function to round to nearest 250
+    const roundToNearest250 = (value) => {
+        return Math.ceil(value / 250) * 250;
     };
 
     // Helper function to calculate selling price from margin
@@ -39,7 +39,7 @@ export default function AddInventoryPage() {
         if (!buyingPrice || buyingPrice === 0) return 0;
         if (!marginPercentage || marginPercentage === 0) return buyingPrice;
         const rawPrice = buyingPrice + (buyingPrice * marginPercentage / 100);
-        return roundToNearest500(rawPrice);
+        return roundToNearest250(rawPrice);
     };
 
     // Helper function to calculate actual margin from rounded selling price

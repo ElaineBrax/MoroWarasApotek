@@ -23,6 +23,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const theme = useTheme();
   const isLargeScreen = useMediaQuery(theme.breakpoints.up("lg"));
@@ -50,7 +51,7 @@ export default function Login() {
       }
     } catch (error) {
       console.error(error);
-      alert("Username atau Password salah");
+      setErrorMessage("Username atau Password salah");
     } finally {
       setLoading(false);
     }
@@ -253,6 +254,11 @@ export default function Login() {
               }}
             />
 
+{errorMessage && (
+              <Typography color="error" variant="body2" mt={1}>
+                {errorMessage}
+              </Typography>
+            )}
             <Button
               type="submit"
               fullWidth

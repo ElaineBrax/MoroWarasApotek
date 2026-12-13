@@ -332,7 +332,7 @@ export default function PosTerminal() {
       {
         _id: "mg",
         name: "mg",
-        unit_selling_price: customPrice || (product.selling_price / product.mass_per_smallest_unit_inGram),
+        unit_selling_price: customPrice || (product.selling_price / product.mass_per_smallest_unit_inMilligram),
         conversion: 1
       },
       {
