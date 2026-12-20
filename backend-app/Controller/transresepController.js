@@ -186,9 +186,9 @@ async function createTransaction(req, res) {
                 const requiredStock = item.quantity * conversionValue;
             }
 
-            if (!stockEntry || stockEntry.stock_smallest_unit < requiredStock) {
+            if (!stockEntry || stockEntry < requiredStock) {
                 return res.status(400).json({
-                    message: `Insufficient stock for ${item.productName}. Available: ${stockEntry?.stock_smallest_unit || 0}, Required: ${requiredStock}`
+                    message: `Insufficient stock for ${item.productName}. Available: ${stockEntry || 0}, Required: ${requiredStock}`
                 });
             }
         }

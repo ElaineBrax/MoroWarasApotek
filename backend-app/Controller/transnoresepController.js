@@ -14,6 +14,7 @@ async function getProductsNonLimited(req, res) {
     const token = req.headers['authorization'];
     const { start, limit, search, apotekId } = req.query;
     console.log("apotekId:", apotekId);
+    console.log("search:", search);
 
     try {
         const decoded = jwt.verify(token, JWT_KEY);
@@ -23,15 +24,15 @@ async function getProductsNonLimited(req, res) {
 
     try {
         // Build search filter
-        let searchFilter = {};
+        let searchFilter = {
+            apotek: apotekId
+        };
+
         if (search) {
-            searchFilter = {
-                $or: [
-                    { name: { $regex: search, $options: "i" } },
-                    { sku: { $regex: search, $options: "i" } },
-                    {apotek: apotekId}
-                ]
-            };
+            searchFilter.$or = [
+                { name: { $regex: search, $options: "i" } },
+                { sku: { $regex: search, $options: "i" } }
+            ];
         }
 
         // First, find categories that are non-limited
@@ -61,6 +62,7 @@ async function getProductsNonLimited(req, res) {
             .populate("category");
 
         // Get total count
+        console.log("Filter for counting products:", products);
         const count = await Product.countDocuments(filter);
 
         return res.status(200).json({ products, count });
@@ -108,10 +110,11 @@ exports.createTransaction = async (req, res) => {
             
             const conversionValue = conversionObj ? conversionObj.conversion : 1;
             const requiredStock = item.quantity * conversionValue;
+            
 
-            if (!stockEntry || stockEntry.stock_smallest_unit < requiredStock) {
+            if (!stockEntry || stockEntry < requiredStock) {
                 return res.status(400).json({ 
-                    message: `Insufficient stock for ${item.productName}. Available: ${stockEntry?.stock_smallest_unit || 0}, Required: ${requiredStock}` 
+                    message: `Insufficient stock for ${item.productName}. Available: ${stockEntry}, Required: ${requiredStock}` 
                 });
             }
         }
@@ -195,7 +198,7 @@ exports.updateOrderStatus = async (req, res) => {
 
                         if (product.stock_smallest_unit < requiredStock) {
                             return res.status(400).json({ 
-                                message: `Insufficient stock for ${item.productName}. Available: ${stockEntry?.stock_smallest_unit || 0}, Required: ${requiredStock}` 
+                                message: `Insufficient stock for ${item.productName}. Available: ${product.stock_smallest_unit || 0}, Required: ${requiredStock}` 
                             });
                         }
                     }
