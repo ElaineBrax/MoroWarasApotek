@@ -159,10 +159,13 @@ const SalesShiftReport = () => {
 
   const formatTime = (date) => {
     if (!date) return 'Active';
-    return new Date(date).toLocaleTimeString('id-ID', {
+    return new Date(date).toLocaleString('id-ID', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
-    });
+  });
   };
 
   const getInitials = (name) => {
@@ -358,15 +361,6 @@ const SalesShiftReport = () => {
               <Typography variant="h6" sx={{ fontWeight: 'bold' }}>
                 Shift Reports
               </Typography>
-              <Button
-                size="small"
-                startIcon={<DownloadIcon />}
-                onClick={handleExport}
-                sx={{ textTransform: 'none' }}
-                disabled={shifts.length === 0}
-              >
-                Export
-              </Button>
             </Box>
             
             {shifts.length === 0 ? (
