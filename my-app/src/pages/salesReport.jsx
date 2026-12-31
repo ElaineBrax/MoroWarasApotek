@@ -138,11 +138,20 @@ const SalesShiftReport = () => {
   };
 
   const getMonthYearDateRange = (year, month) => {
-    const startDate = new Date(parseInt(year), parseInt(month) - 1, 1);
-    const endDate = new Date(parseInt(year), parseInt(month), 0);
-    return [startDate.toISOString(), endDate.toISOString()];
-  };
+    const startDate = new Date(
+        parseInt(year),
+        parseInt(month) - 1,
+        1
+    );
 
+    const endDate = new Date(
+        parseInt(year),
+        parseInt(month),
+        1
+    );
+
+    return [startDate.toISOString(), endDate.toISOString()];
+};
   const formatRupiah = (value) => {
     return `Rp ${new Intl.NumberFormat('id-ID').format(value)}`;
   };

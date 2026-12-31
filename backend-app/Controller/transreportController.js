@@ -40,7 +40,7 @@ async function getShifts(req, res) {
         if (startDate && endDate) {
             filter.bgn_dttm = {
                 $gte: new Date(startDate),
-                $lte: new Date(endDate)
+                $lt: new Date(endDate)
             };
         }
         
